@@ -4,11 +4,13 @@
 
 ## Télécharger
 
-1. À droite de cette page, ouvrez **Releases** et prenez **PoE2-Compagnon.zip**.
-2. Clic droit, « Extraire tout », puis lancez **PoE2 Compagnon.exe**.
+1. À droite de cette page, ouvrez **Releases** et prenez **PoE2-Compagnon-Setup.exe**.
+2. Double-cliquez et suivez les étapes. Pas besoin d'être administrateur.
 3. Dans le jeu : langue anglaise, affichage « Windowed Fullscreen ».
 
-Sans compte, sans mot de passe, rien à installer. Windows prévient que le programme n'est pas signé : le code est ici, vous pouvez le lire ou le construire vous-même.
+Vous préférez ne rien installer ? Prenez **PoE2-Compagnon.zip**, faites « Extraire tout », puis lancez **PoE2 Compagnon.exe**.
+
+Sans compte et sans mot de passe. Windows prévient que le programme n'est pas signé : le code est ici, vous pouvez le lire ou le construire vous-même.
 
 ## Survolez, vous savez ce que ça vaut
 
@@ -57,6 +59,8 @@ Construire soi-même, avec le SDK .NET 10, Git Bash et Python :
 ```
 bash construire.sh sortie PoE2-Compagnon.zip
 ```
+
+Avec [Inno Setup 6](https://jrsoftware.org/isinfo.php) installé, le setup est construit aussi, dans `sortie`.
 
 L'ordre des points d'Atlas est dans [ordre_atlas.py](ordre_atlas.py) : il se change en une ligne. Il a été choisi après comparaison de plusieurs guides, dont [Metabot](https://metabot.gg/en/path-of-exile-2/guides/atlas-guide), [Raiddex](https://raiddex.com/en/path-of-exile-2/guides/atlas-passive-tree), [Xboosty](https://xboosty.com/blog/path-of-exile-2/poe-2-atlas-tree-guide-node-order-and-first-maps-in-1-0-134), [Guides-factory](https://guides-factory.com/guides/poe2-abyss-farming-guide) et [Poe2fun](https://poe2fun.com/guides/breach-atlas-passives-guide).
 

@@ -4,11 +4,14 @@ Un outil qui affiche des prix et des conseils par-dessus Path of Exile 2.
 Il ne demande ni compte, ni mot de passe. Rien à installer.
 
 INSTALLER
-1. Clic droit sur le fichier zip, « Extraire tout », dans un dossier où il restera (pas dans Program Files).
-2. Lancez « PoE2 Compagnon.exe ». Windows affichera sûrement « Windows a protégé votre ordinateur »,
-   car le programme n'est pas signé. Ne continuez (Informations complémentaires, Exécuter quand même)
-   que si vous l'avez reçu directement de la personne qui vous en a parlé.
-3. Dans le jeu : langue anglaise, affichage « Windowed Fullscreen ».
+Avec PoE2-Compagnon-Setup.exe : double-clic, puis suivez les étapes. Pas besoin d'être administrateur.
+Avec le zip : clic droit, « Extraire tout », dans un dossier où il restera (pas dans Program Files), puis
+lancez « PoE2 Compagnon.exe ».
+Windows affichera sûrement « Windows a protégé votre ordinateur », car le programme n'est pas signé. Ne
+continuez (Informations complémentaires, Exécuter quand même) que si vous l'avez reçu directement de la
+personne qui vous en a parlé.
+Dans le jeu : langue anglaise, affichage « Windowed Fullscreen ».
+Mettre à jour : fermez le jeu, puis lancez le nouveau setup par-dessus. Vos réglages sont gardés.
 
 L'OUVRIR AVEC LE JEU (facultatif)
 Page Réglages, « Copier la ligne pour Steam ». Dans Steam : clic droit sur Path of Exile 2, Propriétés,
@@ -31,7 +34,7 @@ CE QU'IL LIT
 L'image du jeu, l'objet que vous copiez avec Ctrl+C dans le jeu, et le journal du jeu (logs\Client.txt),
 où seules les lignes de changement de zone et de mort comptent, jamais les messages.
 Il demande les prix à poe.ninja. Il ne clique pas, n'appuie sur aucune touche, ne lit pas la mémoire du jeu
-et n'envoie rien à personne. Tout reste dans son dossier : le supprimer supprime tout.
+et n'envoie rien à personne. Vos réglages restent dans son dossier.
 
 LIMITES
 Prix indicatifs. Les objets rares et magiques n'ont pas de prix. Mis au point en 2560 x 1440 ; les autres

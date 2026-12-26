@@ -19,3 +19,9 @@ with zipfile.ZipFile(sortie, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
             z.write(c, os.path.join("PoE2 Compagnon", os.path.relpath(c, source)))
 print(os.path.getsize(sortie) // 1048576, "Mo")
 PY
+# L'installateur, si Inno Setup 6 est là.
+for I in "$LOCALAPPDATA/Programs/Inno Setup 6/ISCC.exe" "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" "/c/Program Files/Inno Setup 6/ISCC.exe"; do
+  [ -f "$I" ] || continue
+  "$I" -Q "-DSource=$(cygpath -aw "$F")" "-DSortie=$(cygpath -aw "$1")" "$(cygpath -aw setup/compagnon.iss)"
+  echo "setup construit"; break
+done
