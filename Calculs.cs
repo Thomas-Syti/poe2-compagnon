@@ -24,7 +24,9 @@ public sealed class Calculs : IDisposable
     public static string Dossier => Racine ?? MoteurLua.Dossier;
     private static string Fichier => Path.Combine(Dossier, "Settings.xml");
 
-    // Sans le dossier « moteur », c'est l'édition légère : ni compte, ni personnage, ni site de vente.
+    // La version partagée n'a pas les outils du compte (Import.lua, Trade.lua) : le personnage y est apporté
+    // à la main, et rien ne passe par le site de vente. Sans dossier « moteur » du tout : ni personnage ni calcul.
+    public static bool Compte => File.Exists(Path.Combine(Dossier, "Modules", "McpTools", "Import.lua"));
     public static bool Present => File.Exists(Path.Combine(Dossier, "hote.lua"));
 
     public string Etat { get; private set; } = "Moteur de calcul arrêté";
@@ -70,7 +72,15 @@ public sealed class Calculs : IDisposable
         return d.Exists ? d.GetFiles("*.xml").MaxBy(f => f.LastWriteTime)?.Name : null;
     }
 
+    // Le moteur ne fait qu'un long calcul à la fois : le suivant attend son tour au lieu d'échouer.
     public async Task<JsonNode> AppelerAsync(string outil, JsonObject? args = null, int secondes = 60)
+    {
+        for (int essai = 0; ; essai++)
+            try { return await UnAppelAsync(outil, args, secondes); }
+            catch (ErreurCalcul e) when (essai < 60 && e.Message.Contains("is still running")) { await Task.Delay(500); }
+    }
+
+    private async Task<JsonNode> UnAppelAsync(string outil, JsonObject? args, int secondes)
     {
         // Essais : des annonces enregistrées au lieu du site de vente.
         if (outil == "trade_search" && Environment.GetEnvironmentVariable("COMPAGNON_ANNONCES") is { Length: > 0 } f) return JsonNode.Parse(await File.ReadAllTextAsync(f))!;
@@ -79,9 +89,10 @@ public sealed class Calculs : IDisposable
         if (porte?.Attribute("token")?.Value is not { Length: > 0 } jeton) throw new ErreurCalcul("Réglages du moteur illisibles.");
         using var demande = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{porte.Attribute("port")?.Value ?? "49291"}/mcp")
         {
-            Content = JsonContent.Create(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = Interlocked.Increment(ref appel), ["method"] = "tools/call", ["params"] = new JsonObject { ["name"] = outil, ["arguments"] = args ?? [] } }),
+            Content = JsonContent.Create(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = Interlocked.Increment(ref appel), ["method"] = "tools/call", ["params"] = new JsonObject { ["name"] = outil, ["arguments"] = args?.DeepClone() ?? new JsonObject() } }),
         };
         await demande.Content.LoadIntoBufferAsync(); // longueur annoncée, pas d'envoi par morceaux
+        demande.Headers.ConnectionClose = true; // une porte neuve à chaque appel : le moteur ferme parfois celle qu'on croit ouverte
         demande.Headers.Authorization = new AuthenticationHeaderValue("Bearer", jeton);
         demande.Headers.Accept.ParseAdd("application/json, text/event-stream");
         demande.Headers.Add("MCP-Protocol-Version", "2025-11-25");
@@ -125,7 +136,7 @@ public sealed class Calculs : IDisposable
     private async Task<string?> ReprendreAncienAsync()
     {
         string? ancien = null;
-        try
+        if (Compte) try
         {
             ancien = Directory.GetParent(AppContext.BaseDirectory.TrimEnd('\\', '/'))?.GetDirectories().Select(d => d.FullName)
                 .FirstOrDefault(d => File.Exists(Path.Combine(d, Programme + ".exe")) && File.Exists(Path.Combine(d, "Settings.xml")));
@@ -135,7 +146,7 @@ public sealed class Calculs : IDisposable
         {
             // Rien à reprendre : réglages neufs.
             Directory.CreateDirectory(Path.Combine(Dossier, "Builds"));
-            File.WriteAllText(Fichier, $"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<PathOfBuilding2>\n\t<Mode mode=\"LIST\"/>\n\t<Accounts lastRealm=\"PoE2\"/>\n\t<SharedItems/>\n\t<McpServer enabled=\"true\" port=\"49291\" token=\"{Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32))}\"/>\n</PathOfBuilding2>\n");
+            File.WriteAllText(Fichier, $"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<PathOfBuilding2>\n\t<Mode mode=\"LIST\"/>\n\t<Accounts lastRealm=\"PoE2\"/>\n\t<SharedItems/>\n\t<McpServer enabled=\"true\" port=\"{(Compte ? 49291 : 49293)}\" token=\"{Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32))}\"/>\n</PathOfBuilding2>\n");
             return null;
         }
         // Il doit être fermé : la connexion au compte ne sert qu'à un programme à la fois.

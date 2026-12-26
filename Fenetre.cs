@@ -53,15 +53,16 @@ public sealed class Fenetre : Window
         FontFamily = Police;
         Resources.Add(typeof(System.Windows.Controls.Primitives.ScrollBar), Ascenseur());
         perso = new Personnage(calculs);
-        arbre = new Arbre(calculs);
+        arbre = new Arbre(calculs) { Choisi = reglages.GuideChoisi };
         achats = new Achats(calculs, perso);
         tablettes = new Tablettes(calculs);
-        pages = new() { ["Accueil"] = PageAccueil, ["Sessions"] = PageSessions, ["Personnage"] = PagePersonnage, ["Équipement"] = PageEquipement, ["Arbre"] = PageArbre, ["Atlas"] = PageAtlas, ["Achats"] = PageAchats, ["Investir"] = PageInvestir, ["Comparer"] = PageComparer, ["Bourse"] = PageBourse, ["Filtre"] = PageFiltre, ["Modules"] = PageModules, ["Réglages"] = PageReglages };
+        waystones = new Waystones(calculs);
+        pages = new() { ["Accueil"] = PageAccueil, ["Sessions"] = PageSessions, ["Personnage"] = PagePersonnage, ["Équipement"] = PageEquipement, ["Arbre"] = PageArbre, ["Atlas"] = PageAtlas, ["Builds"] = PageBuilds, ["Recherche"] = PageRecherche, ["Achats"] = PageAchats, ["Investir"] = PageInvestir, ["Comparer"] = PageComparer, ["Bourse"] = PageBourse, ["Filtre"] = PageFiltre, ["Modules"] = PageModules, ["Réglages"] = PageReglages };
         calculs.Change += () => Dispatcher.BeginInvoke(() => { etatCalcul.Text = (calculs.Pret ? "● " : "○ ") + calculs.Etat; etatCalcul.Foreground = calculs.Pret ? Vert : Doux; });
 
-        foreach (var (groupe, noms) in new[] { ("", new[] { "Accueil" }), ("Personnage", ["Personnage", "Équipement", "Arbre"]), ("Jeu", ["Atlas", "Sessions", "Filtre"]), ("Monnaie", ["Bourse", "Achats", "Investir", "Comparer"]), ("Outil", ["Modules", "Réglages"]) })
+        foreach (var (groupe, noms) in new[] { ("", new[] { "Accueil" }), ("Personnage", ["Personnage", "Équipement", "Arbre", "Builds"]), ("Jeu", ["Atlas", "Recherche", "Sessions", "Filtre"]), ("Monnaie", ["Bourse", "Achats", "Investir", "Comparer"]), ("Outil", ["Modules", "Réglages"]) })
         {
-            var ici = noms.Where(n => Calculs.Present || n is not ("Personnage" or "Équipement" or "Arbre" or "Achats" or "Investir" or "Comparer")).ToArray();
+            var ici = noms.Where(n => (Calculs.Compte || n is not ("Achats" or "Investir")) && (Calculs.Present || n is not ("Personnage" or "Équipement" or "Arbre" or "Comparer" or "Builds"))).ToArray();
             if (ici.Length == 0) continue;
             if (groupe != "") menu.Children.Add(new Border { Margin = new(18, 8, 0, 0), Child = Capitales(groupe, 14, Bronze) });
             foreach (var nom in ici) menu.Children.Add(Onglet(nom));
@@ -178,17 +179,21 @@ public sealed class Fenetre : Window
         try
         {
             if (!await Task.Run(calculs.OuvrirAsync)) { Dire(calculs.Etat); if (courante is "Personnage" or "Accueil") Aller(courante); return; }
-            if (reglages.ImportAuto && !importe && moteur?.Jeu.Ouvert == true) { importe = true; await MettreAJourAsync(); return; }
+            if (Calculs.Compte && reglages.ImportAuto && !importe && moteur?.Jeu.Ouvert == true) { importe = true; await MettreAJourAsync(); return; }
+            if (!Calculs.Compte && !Import_Existe()) { if (courante is "Personnage" or "Accueil") Aller(courante); return; }
             await ChargerAsync();
         }
         catch (Exception e) when (Prevu(e)) { Dire(e.Message); }
     }
+
+    private static bool Import_Existe() => Directory.Exists(Path.Combine(Calculs.Dossier, "Builds")) && Directory.EnumerateFiles(Path.Combine(Calculs.Dossier, "Builds"), "*.xml").Any();
 
     private async Task ChargerAsync()
     {
         await Task.Run(perso.LireAsync);
         pieces = await Task.Run(perso.EquipementAsync);
         icones = await Task.Run(() => Icones.LireAsync(perso.Nom));
+        if (!Calculs.Compte) competences = await Task.Run(perso.CompetencesAsync);
         arbre.Oublier();
         if (courante is "Accueil" or "Personnage" or "Équipement" or "Arbre") Aller(courante);
         Session.Personnage = perso.Nom;
@@ -249,7 +254,8 @@ public sealed class Fenetre : Window
         var pile = new StackPanel();
         if (!perso.Connu)
         {
-            pile.Children.Add(TitrePage("Personnage", calculs.Etat));
+            pile.Children.Add(TitrePage("Personnage", !Calculs.Compte ? "Pas encore de personnage : importez le vôtre, sans compte ni mot de passe." : calculs.Etat));
+            if (!Calculs.Compte) { pile.Children.Add(Bouton("Importer mon personnage", () => Aller("Builds"))); return pile; }
             if (Calculs.AncienOuvert) pile.Children.Add(Bouton("Fermer l'ancien Path of Building", async () => { await Task.Run(Calculs.FermerAncienAsync); await ReprendreAsync(); Aller(courante); }));
             else pile.Children.Add(Bouton("Réessayer", () => _ = ReprendreAsync()));
             return pile;
@@ -259,7 +265,7 @@ public sealed class Fenetre : Window
         var nom = Capitales(perso.Nom, 42, OrVif);
         var sous = T($"{perso.Classe}, niveau {perso.Niveau}", 17, Texte);
         var comp = T($"{perso.Competence}, {V("TotalDPS"):#,0} DPS{(perso.EnCombat ? " en combat" : "")}", 16, Doux);
-        var maj = Bouton("Mettre à jour depuis le jeu", () => _ = MettreAJourAsync());
+        var maj = BoutonMaj();
         maj.Margin = new(0, 10, 0, 0);
         var centre = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { nom, Filet(new(0, 2, 0, 6), 280), sous, comp, maj } };
         foreach (FrameworkElement e in centre.Children) e.HorizontalAlignment = HorizontalAlignment.Center;
@@ -273,6 +279,8 @@ public sealed class Fenetre : Window
         tete.Children.Add(centre);
         tete.Children.Add(mana);
         pile.Children.Add(tete);
+        if (!Calculs.Compte && competences.Select(c => c.Nom).Distinct().ToArray() is { Length: > 1 } noms)
+            pile.Children.Add(Carte("Compétence calculée", Choix(noms, competences.FirstOrDefault(c => c.Choisie).Nom ?? noms[0], v => _ = ChoisirCompetenceAsync(v))));
 
         // Mêmes chiffres que la feuille de personnage du jeu, au repos.
         Brush Res(string e) => V($"Missing{e}Resist") switch { <= 0 => Vert, <= 5 => Ambre, _ => e == "Chaos" && V("ChaosResist") >= 60 ? Vert : Rouge };
@@ -288,8 +296,8 @@ public sealed class Fenetre : Window
         pile.Children.Add(DeuxColonnes(
             Carte("Plus gros coup encaissé", Tuiles([.. new[] { "Physical", "Fire", "Cold", "Lightning", "Chaos" }.Select(e => (e, $"{V(e + "MaximumHitTaken"):#,0}", (Brush?)null, (string?)null))])),
             Carte("Réserves", Tuiles(("Effective HP", $"{V("TotalEHP"):#,0}", null, null), ("Runic Ward", $"{V("Ward"):#,0}", null, null), ("Spirit", $"{V("Spirit"):0}", null, $"{V("SpiritUnreserved"):0} libres"), ("Mana per second", $"{V("ManaRegenRecovery"):0.0}", null, null), ("Movement Speed", $"+{(V("EffectiveMovementSpeedMod") - 1) * 100:0} %", null, null)))));
-        if (perso.EnCombat)
-            pile.Children.Add(new Border { Margin = new(4, -6, 0, 10), Child = T("Dégâts avec Frenzy Charges et Rage au maximum, pendant la compétence. Entre deux, il faut regagner ses charges : la moyenne sur un long combat est plus basse.", 13, Doux) });
+        if (perso.EnCombat && perso.V("TotalDPS") > perso.AuRepos * 1.005)
+            pile.Children.Add(new Border { Margin = new(4, -6, 0, 10), Child = T("Dégâts avec Frenzy Charges et Rage au maximum, si votre personnage en a. La moyenne sur un long combat est plus basse.", 13, Doux) });
         if (V("DeflectionRating") - V("RestDeflectionRating") >= 1)
             pile.Children.Add(new Border { Margin = new(4, -6, 0, 12), Child = T($"En combat, Refraction ajoute : Deflection {V("DeflectionRating"):#,0} ({V("DeflectChance"):0} %) et plus d'Armour contre les dégâts élémentaires. Effective HP et plus gros coup en tiennent compte.", 13, Doux) });
         pile.Children.Add(Carte("À retenir", [.. perso.Conseils().Select(c => (UIElement)Point(c.Texte, c.Alerte ? Ambre : Texte))]));
@@ -297,6 +305,165 @@ public sealed class Fenetre : Window
         if (Progression.Lire().Where(e => e.Nom == perso.Nom && e.Combat == perso.EnCombat).ToArray() is { Length: >= 2 } h)
             pile.Children.Add(Carte($"Progression depuis le {h[0].Quand:dd/MM}", Colonnes(new Courbe([.. h.Select(e => e.Dps)], "DPS"), new Courbe([.. h.Select(e => e.Life)], "Life"), new Courbe([.. h.Select(e => e.Ehp)], "Effective HP"))));
         return pile;
+    }
+
+    private FrameworkElement BoutonMaj(bool petit = false) => Calculs.Compte ? Bouton("Mettre à jour depuis le jeu", () => _ = MettreAJourAsync(), petit) : Bouton("Importer de nouveau", () => Aller("Builds"), petit);
+
+    // ---- Builds : apporter son personnage et le guide à suivre, à la main ----
+
+    private string nomImport = "";
+    private (int Groupe, string Nom, bool Choisie)[] competences = [];
+
+    private async Task ChoisirCompetenceAsync(string nom)
+    {
+        try
+        {
+            if (competences.FirstOrDefault(c => c.Nom == nom) is not { Groupe: > 0 } c || c.Choisie) return;
+            await Task.Run(async () => { await perso.ChoisirAsync(c.Groupe); await calculs.AppelerAsync("build_save"); });
+            await ChargerAsync();
+        }
+        catch (Exception e) when (Prevu(e)) { Dire(e.Message); }
+    }
+
+    private UIElement PageBuilds()
+    {
+        var pile = new StackPanel { Children = { TitrePage("Builds", Calculs.Compte ? "Le guide à suivre, depuis Maxroll ou Mobalytics." : "Votre personnage et le guide à suivre, sans compte ni mot de passe.") } };
+        if (!Calculs.Compte)
+        {
+            var code = Saisie("");
+            (code.AcceptsReturn, code.Height, code.FontSize, code.TextWrapping, code.VerticalScrollBarVisibility) = (false, 74, 12.5, TextWrapping.Wrap, ScrollBarVisibility.Auto);
+            var nom = Saisie(nomImport.Length > 0 ? nomImport : perso.Connu ? perso.Nom : "Mon personnage");
+            nom.TextChanged += (_, _) => nomImport = nom.Text;
+            pile.Children.Add(Carte(perso.Connu ? $"Votre personnage : {perso.Nom}, {perso.Classe} niveau {perso.Niveau}" : "Votre personnage",
+                T("Collez le code de votre personnage, ou un lien de partage :", 15), Cadre(code, new(5)),
+                T("Nom, pour vous y retrouver (le même nom remplace l'ancien) :", 14, Doux), Cadre(nom, new(5)),
+                Bouton("Importer", () => _ = ImporterPersoAsync(code.Text, nom.Text)),
+                Point("poe.ninja : cherchez votre personnage dans Builds, ouvrez-le, puis copiez son code Path of Building. Il doit être public et assez haut niveau.", Doux),
+                Point("Path of Building (gratuit) : Import/Export, importez votre personnage, puis Generate et Copy.", Doux),
+                Point("Liens acceptés : pobb.in, maxroll.gg/poe2/pob, poe.ninja/poe2/pob, poe2db.tw/pob, pob.codes.", Doux),
+                T("À refaire quand vous changez d'équipement ou placez des points.", 13, Doux)));
+        }
+        var guides = Compagnon.Import.Guides();
+        var l = new List<UIElement> { T("Glissez ici un fichier .build (ou le zip de Mobalytics), ou choisissez-le :", 15), Bouton("Choisir un fichier .build", ChoisirGuides) };
+        foreach (var g in guides)
+        {
+            bool suivi = arbre.Choisi == g.Fichier || arbre.Choisi is null && arbre.Guide == g.Nom;
+            l.Add(Case(g.Nom, $"{(g.Auteur is { Length: > 0 } a ? $"par {a}, " : "")}{g.Points} talents", suivi, v => Suivre(v ? g.Fichier : null)));
+        }
+        if (guides.Length == 0) l.Add(T("Aucun guide pour l'instant.", 14, Doux));
+        l.Add(Point("Maxroll : ouvrez le planner du guide, puis « Export Build Planner (GGG) ».", Doux));
+        l.Add(Point("Mobalytics : en bas du guide, « Build Planner Export ».", Doux));
+        l.Add(T("Les fichiers sont rangés dans le Build Planner du jeu : vous les y retrouverez aussi.", 13, Doux));
+        var carte = Carte("Build à suivre", [.. l]);
+        carte.AllowDrop = true;
+        carte.DragOver += (_, e) => { e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None; e.Handled = true; };
+        carte.Drop += (_, e) => { if (e.Data.GetData(DataFormats.FileDrop) is string[] f) AjouterGuides(f); e.Handled = true; };
+        pile.Children.Add(carte);
+        return pile;
+    }
+
+    private void ChoisirGuides()
+    {
+        var d = new Microsoft.Win32.OpenFileDialog { Title = "Fichier de build", Filter = "Builds (*.build, *.zip)|*.build;*.zip", Multiselect = true };
+        if (d.ShowDialog(this) == true) AjouterGuides(d.FileNames);
+    }
+
+    private void AjouterGuides(string[] fichiers)
+    {
+        try
+        {
+            var l = Compagnon.Import.AjouterGuides(fichiers);
+            Suivre(l[0].Fichier);
+            bool autre = perso.Connu && perso.Base.Length > 0 && l[0].Classe.Length > 0 && !l[0].Classe.StartsWith(perso.Base, StringComparison.OrdinalIgnoreCase);
+            Dire(autre ? $"« {l[0].Nom} » ajouté, mais il est pour une autre classe ({l[0].Classe.TrimEnd('1', '2', '3')}) : votre personnage est {perso.Base}." : l.Length == 1 ? $"« {l[0].Nom} » ajouté : c'est le build à suivre." : $"{l.Length} builds ajoutés. Cochez celui à suivre.");
+        }
+        catch (Exception e) when (e is ErreurCalcul or IOException or UnauthorizedAccessException) { Dire(e.Message); }
+    }
+
+    private void Suivre(string? fichier)
+    {
+        Changer(reglages with { GuideChoisi = fichier });
+        arbre.Choisi = fichier;
+        arbre.Oublier();
+        if (perso.Connu) _ = ChargerArbreAsync();
+        if (courante == "Builds") Aller("Builds");
+    }
+
+    private async Task ImporterPersoAsync(string texte, string nom)
+    {
+        try
+        {
+            Dire("Lecture du build...");
+            var p = await Task.Run(() => Compagnon.Import.PersonnageAsync(texte, nom));
+            if (!await Task.Run(calculs.OuvrirAsync)) { Dire(calculs.Etat); return; }
+            await Task.Run(() => calculs.AppelerAsync("build_open", new() { ["path"] = p.Fichier, ["discard_unsaved"] = true }));
+            await Task.Run(perso.TrouverPrincipaleAsync);
+            await ChargerAsync();
+            Progression.Ajouter(perso);
+            Dire($"{perso.Nom} importé : {perso.Classe} niveau {perso.Niveau}.");
+            Aller("Personnage");
+        }
+        catch (Exception e) when (Prevu(e) || e is IOException or UnauthorizedAccessException) { Dire(e.Message); }
+    }
+
+    // ---- Recherche : le texte à coller dans le coffre du jeu ----
+
+    private bool rechercheTablettes;
+
+    private UIElement PageRecherche()
+    {
+        var pile = new StackPanel { Children = { TitrePage("Recherche", "Retrouvez d'un coup les bonnes waystones ou tablettes dans vos onglets."), Choix(["Waystones", "Tablettes"], rechercheTablettes ? "Tablettes" : "Waystones", v => { rechercheTablettes = v == "Tablettes"; Aller("Recherche"); }) } };
+        var sortie = Saisie("");
+        (sortie.IsReadOnly, sortie.TextWrapping, sortie.FontSize) = (true, TextWrapping.Wrap, 14);
+        var bilan = T("", 13.5, Doux);
+        void Montrer()
+        {
+            string t = rechercheTablettes ? Recherche.TabletteQui(typeTablette, Tablettes.Lignes(typeTablette).Where(l => Voulues(typeTablette).Contains(l.Stat)).Select(l => l.Texte))
+                : Recherche.Waystones(reglages.WaystoneMinis, reglages.WaystoneToutes, reglages.WaystoneTier, reglages.WaystoneRetours, reglages.WaystoneSauf);
+            sortie.Text = t;
+            (bilan.Text, bilan.Foreground) = t.Length > Recherche.Limite ? ($"{t.Length} signes : le jeu en accepte {Recherche.Limite}. Décochez une ligne ou deux.", Rouge) : ($"{t.Length} signes sur {Recherche.Limite}.", Doux);
+        }
+        if (rechercheTablettes)
+        {
+            var voulues = Voulues(typeTablette);
+            var l = new StackPanel();
+            foreach (var x in Tablettes.Lignes(typeTablette))
+                l.Children.Add(Case(x.Texte.Replace("#", "X"), "", voulues.Contains(x.Stat), v =>
+                {
+                    if (v) voulues.Add(x.Stat); else voulues.Remove(x.Stat);
+                    Changer(reglages with { LignesTablettes = new(reglages.LignesTablettes) { [typeTablette] = [.. voulues] } });
+                    Montrer();
+                }));
+            pile.Children.Add(Carte("Avec au moins une de ces lignes", Choix(Tablettes.Types, typeTablette, v => { typeTablette = v; Aller("Recherche"); }), l));
+        }
+        else foreach (var c in CriteresWaystones(Montrer, true)) pile.Children.Add(c);
+        Montrer();
+        pile.Children.Insert(2, Carte("À coller dans le jeu", Cadre(sortie, new(6)), bilan, Bouton("Copier", () => { if (sortie.Text.Length > 0) Copier(sortie.Text, "Copié. Dans le jeu : ouvrez le coffre, Ctrl+F, puis Ctrl+V."); }),
+            T("Dans le jeu : ouvrez le coffre, Ctrl+F, puis Ctrl+V. Les objets trouvés restent éclairés. Le jeu doit être en anglais.", 13, Doux)));
+        return pile;
+    }
+
+    // Les mêmes critères servent au coffre et aux achats.
+    private IEnumerable<UIElement> CriteresWaystones(Action change, bool coffre)
+    {
+        void Garder(Reglages r) { Changer(r); change(); }
+        var chiffres = new StackPanel();
+        foreach (var c in Recherche.Chiffres)
+            chiffres.Children.Add(Champ(c + " d'au moins (%)", reglages.WaystoneMinis.GetValueOrDefault(c), v => Garder(reglages with { WaystoneMinis = new(reglages.WaystoneMinis) { [c] = (int)Math.Clamp(v, 0, 999) } })));
+        TextBlock Mot(string t) { var x = Capitales(t, 15, Or); x.Margin = new(0, 8, 0, 0); return x; }
+        var l = new List<UIElement> { T("0 : peu importe.", 13, Doux), chiffres };
+        if (coffre) { l.Add(Mot("Ces chiffres")); l.Add(Choix(["Tous à la fois", "Au moins un"], reglages.WaystoneToutes ? "Tous à la fois" : "Au moins un", v => Garder(reglages with { WaystoneToutes = v == "Tous à la fois" }))); }
+        l.Add(Mot("Tier"));
+        l.Add(coffre ? Choix(["Tous", "15 et plus", "16"], reglages.WaystoneTier switch { 16 => "16", 15 => "15 et plus", _ => "Tous" }, v => Garder(reglages with { WaystoneTier = v switch { "16" => 16, "Tous" => 0, _ => 15 } }))
+            : Choix(["15", "16"], reglages.WaystoneTier == 16 ? "16" : "15", v => Garder(reglages with { WaystoneTier = int.Parse(v) })));
+        l.Add(Mot("Retours possibles après une mort"));
+        l.Add(Choix(["Peu importe", "1 et plus", "2 et plus", "3 et plus"], reglages.WaystoneRetours == 0 ? "Peu importe" : $"{reglages.WaystoneRetours} et plus", v => Garder(reglages with { WaystoneRetours = v[0] == 'P' ? 0 : v[0] - '0' })));
+        yield return Carte("Ce que vous cherchez", [.. l]);
+        var sauf = reglages.WaystoneSauf.ToHashSet();
+        var liste = new StackPanel();
+        foreach (var x in Recherche.Lignes.Where(x => Modules.ModuleWaystones.Avis(x.Stat, 999).Risque > 0).OrderByDescending(x => Modules.ModuleWaystones.Avis(x.Stat, 999).Risque))
+            liste.Children.Add(Case(x.Texte.Replace("#", "X"), "", sauf.Contains(x.Stat), v => { if (v) sauf.Add(x.Stat); else sauf.Remove(x.Stat); Garder(reglages with { WaystoneSauf = [.. sauf] }); }));
+        yield return Carte("Sans ces lignes dangereuses", liste);
     }
 
     // ---- Accueil : ce qu'il y a à faire, et où en est la journée ----
@@ -323,7 +490,7 @@ public sealed class Fenetre : Window
         foreach (var a in Atlas.Donnees.Arbres.Where(a => Atlas.Vus(a.Cle).Count > 0))
             if (Atlas.Pas(Atlas.Plan(a.Cle, reglages), Atlas.Pris(a.Cle)).FirstOrDefault() is { } s) faire.Add(Lien($"{a.Nom} : prochain point, {s.But.Nom}.", Texte, "Atlas"));
         if (caches is { Length: > 0 }) faire.Add(Lien($"Votre filtre cache {caches.Length} objets chers : {string.Join(", ", caches.Take(2).Select(c => c.Nom))}.", Ambre, "Filtre"));
-        if (faire.Count == 0) faire.Add(T(!Calculs.Present ? "Première fois ? Réglages, « Copier la ligne pour Steam » : le Compagnon s'ouvrira avec le jeu. Puis ouvrez vos arbres d'Atlas et vos onglets de coffre dans le jeu, une fois chacun." : perso.Connu ? "Rien à signaler : tout est à jour." : "Lecture de votre personnage...", 15, Doux));
+        if (faire.Count == 0) faire.Add(T(!Calculs.Compte && !perso.Connu ? "Première fois ? Réglages, « Copier la ligne pour Steam » : le Compagnon s'ouvrira avec le jeu. Puis importez votre personnage dans la page Builds, et ouvrez vos arbres d'Atlas et vos onglets de coffre dans le jeu, une fois chacun." : perso.Connu ? "Rien à signaler : tout est à jour." : "Lecture de votre personnage...", 15, Doux));
         pile.Children.Add(Carte("À faire", [.. faire]));
 
         var jour = Session.Maps().Where(m => m.Debut.Date == DateTime.Today).ToArray();
@@ -340,9 +507,9 @@ public sealed class Fenetre : Window
         if (perso.Connu)
         {
             double V(string c) => perso.V(c);
-            pile.Children.Add(Carte("Votre personnage", Tuiles(("DPS", $"{V("TotalDPS"):#,0}", null, perso.EnCombat ? "en combat" : null), ("Life", $"{V("Life"):#,0}", null, null), ("Effective HP", $"{V("TotalEHP"):#,0}", null, null), ("Armour", $"{V("Armour"):#,0}", null, null)), Bouton("Mettre à jour depuis le jeu", () => _ = MettreAJourAsync(), true)));
+            pile.Children.Add(Carte("Votre personnage", Tuiles(("DPS", $"{V("TotalDPS"):#,0}", null, perso.EnCombat ? "en combat" : null), ("Life", $"{V("Life"):#,0}", null, null), ("Effective HP", $"{V("TotalEHP"):#,0}", null, null), ("Armour", $"{V("Armour"):#,0}", null, null)), BoutonMaj(true)));
         }
-        pile.Children.Add(Carte("Dans le jeu", Point("Survolez un objet : son prix s'affiche. Ouvrez un onglet du coffre : il est compté en silence, le total est dans la Bourse.", Texte), Point(Calculs.Present ? "Ctrl+C sur une pièce : gains et pertes face à la vôtre, et prix de vente." : "Ctrl+C sur une monnaie, un Omen, une rune ou une gemme : son prix.", Texte), Point("Ctrl+Alt+S : capture avec les étiquettes. Ctrl+Alt+R : relire l'écran.", Texte)));
+        pile.Children.Add(Carte("Dans le jeu", Point("Survolez un objet : son prix s'affiche. Ouvrez un onglet du coffre : il est compté en silence, le total est dans la Bourse.", Texte), Point(Calculs.Present ? "Ctrl+C sur une pièce : gains et pertes face à la vôtre." + (Calculs.Compte ? " Et son prix de vente, si elle est rare." : "") : "Ctrl+C sur une monnaie, un Omen, une rune ou une gemme : son prix.", Texte), Point("Ctrl+Alt+S : capture avec les étiquettes. Ctrl+Alt+R : relire l'écran.", Texte)));
         return pile;
     }
 
@@ -511,7 +678,7 @@ public sealed class Fenetre : Window
                 build.Children.Add(d);
             }
         }
-        else build.Children.Add(T("Aucun build de ce personnage dans le Build Planner du jeu. Importez-en un dans le jeu, puis revenez ici.", 14, Ambre));
+        else build.Children.Add(T("Aucun build à suivre. Ajoutez-en un dans la page Builds : un fichier .build de Maxroll ou de Mobalytics.", 14, Ambre));
         var coin = Cadre(build, new(16, 8, 16, 12), FondCarte);
         (coin.Margin, coin.MaxWidth, coin.VerticalAlignment) = (new(20, 0, 0, 10), 420, VerticalAlignment.Top);
         var haut = new DockPanel();
@@ -525,8 +692,8 @@ public sealed class Fenetre : Window
             gauche.Children.Add(T(maintenant.Length > 0 ? $"À faire maintenant : {maintenant.Length} {(maintenant.Length > 1 ? "changements" : "changement")}." : "Rien à placer : tous vos points sont utilisés.", 18, maintenant.Length > 0 ? Vert : Texte));
             if (prochain is not null) gauche.Children.Add(T($"Au niveau {prochain.Niveau} : prenez {prochain.N.Nom.Trim()}.", 18, CarteArbre.Suite));
         }
-        gauche.Children.Add(Bouton("Mettre à jour depuis le jeu", () => _ = MettreAJourAsync(), true));
-        gauche.Children.Add(T("Après avoir placé un point : changez de zone dans le jeu, puis cliquez.", 13, Doux));
+        gauche.Children.Add(BoutonMaj(true));
+        gauche.Children.Add(T(Calculs.Compte ? "Après avoir placé un point : changez de zone dans le jeu, puis cliquez." : "Après avoir placé des points : importez de nouveau votre personnage.", 13, Doux));
         gauche.Children.Add(Case("Afficher aussi les points sur l'arbre du jeu", "", reglages.Montre("talents"), v => Changer(reglages with { TalentsEnJeu = v })));
         haut.Children.Add(gauche);
         pile.Children.Add(haut);
@@ -762,7 +929,9 @@ public sealed class Fenetre : Window
     }
 
     // Page Achats, partie tablettes.
-    private bool enTablettes, toutesLignes;
+    private bool enTablettes, enWaystones, toutesLignes;
+    private readonly Waystones waystones;
+    private OffreWaystone[]? waystonesVues;
     private string typeTablette = "Abyss Tablet";
     private int auMoins = 2;
     private readonly Dictionary<string, HashSet<string>> lignesVoulues = [];
@@ -820,6 +989,58 @@ public sealed class Fenetre : Window
         if (tablettes.Lien is { } lien) pile.Children.Add(Bouton("Ouvrir cette recherche sur le site", () => Ouvrir(lien)));
     }
 
+    private void RemplirWaystones(StackPanel pile)
+    {
+        foreach (var c in CriteresWaystones(() => { }, false)) pile.Children.Add(c);
+        pile.Children.Add(Carte("Votre budget, par waystone", ChampBudget(), Bouton(achatsEnCours ? "Recherche en cours..." : "Chercher", () => _ = ChercherWaystonesAsync())));
+        if (waystonesVues is not { } vues) return;
+        if (vues.Length == 0) { pile.Children.Add(Carte("Résultat", T("Aucune waystone comme ça à ce prix. Baissez un minimum, ou montez le budget.", 15, Doux))); return; }
+        var liste = new StackPanel { Children = { T($"{waystones.Vues} annonces lues. En haut, ce qui rapporte le plus pour son prix.", 13.5, Doux) } };
+        foreach (var o in vues)
+        {
+            var texte = new StackPanel { Children = { Capitales($"{o.Nom}   T{o.Tier}", 17, o.Rarete.Equals("Rare", StringComparison.OrdinalIgnoreCase) ? Rare : Magique) } };
+            texte.Children.Add(T(string.Join("   ", o.Chiffres.Where(c => c.Value > 0).Select(c => $"{c.Key} {c.Value} %")), 14, Vert));
+            foreach (var d in o.Dangers) texte.Children.Add(T((d.Risque == 2 ? "✖ " : "▲ ") + d.Texte, 13.5, d.Risque == 2 ? Rouge : Ambre));
+            if (o.Retours is { } n) texte.Children.Add(T(n == 0 ? "Une seule vie" : $"{n} retour{(n > 1 ? "s" : "")} possible{(n > 1 ? "s" : "")}", 13, Doux));
+            var droite = new StackPanel { Width = 230, Margin = new(12, 0, 0, 0), Children = { Capitales(o.Prix, 18, OrVif), T($"{o.Vendeur}, {o.Age}", 13, Doux), Bouton("Aller chez le vendeur", () => ChezVendeur(o.Adresse), true) } };
+            var ligne = new DockPanel { Margin = new(0, 10, 0, 0) };
+            DockPanel.SetDock(droite, Dock.Right);
+            ligne.Children.Add(droite);
+            ligne.Children.Add(texte);
+            liste.Children.Add(ligne);
+        }
+        pile.Children.Add(Carte("Bonnes waystones", liste));
+        if (waystones.Lien is { } lien) pile.Children.Add(Bouton("Ouvrir cette recherche sur le site", () => Ouvrir(lien)));
+    }
+
+    private async Task ChercherWaystonesAsync()
+    {
+        if (achatsEnCours) { Dire("Une recherche est déjà en cours."); return; }
+        if (BudgetExalts() is not { } max) return;
+        achatsEnCours = true;
+        Aller("Achats");
+        try
+        {
+            if (!await Task.Run(calculs.OuvrirAsync)) { Dire(calculs.Etat); return; }
+            var r = reglages;
+            waystonesVues = await Task.Run(() => waystones.ChercherAsync(r.WaystoneTier == 16 ? 16 : 15, r.WaystoneMinis, r.WaystoneRetours, r.WaystoneSauf, max, t => Dispatcher.BeginInvoke(() => Dire(t))));
+            await Dispatcher.InvokeAsync(() => { });
+            Dire("");
+        }
+        catch (Exception e) when (Prevu(e)) { Dire(e.Message); }
+        finally { achatsEnCours = false; if (courante == "Achats") Aller("Achats"); }
+    }
+
+    public async Task EssaiWaystonesAsync(double max, Action<string> dit)
+    {
+        enWaystones = true;
+        if (!await calculs.OuvrirAsync()) { dit(calculs.Etat); return; }
+        waystonesVues = await waystones.ChercherAsync(15, reglages.WaystoneMinis, 0, reglages.WaystoneSauf, max, dit);
+        dit($"{waystones.Vues} annonces");
+        foreach (var o in waystonesVues) dit($"{o.Prix} | {o.Vendeur} | note {o.Note:0.0} | {string.Join(", ", o.Chiffres.Where(c => c.Value > 0).Select(c => c.Key + " " + c.Value))} | retours {o.Retours} | {string.Join(" ; ", o.Dangers.Select(d => d.Texte))}");
+        foreach (var o in waystonesVues.Take(2)) dit(Uri.UnescapeDataString(o.Adresse));
+    }
+
     private async Task ChercherTablettesAsync()
     {
         if (achatsEnCours) { Dire("Une recherche est déjà en cours."); return; }
@@ -852,7 +1073,8 @@ public sealed class Fenetre : Window
 
     private UIElement PageAchats()
     {
-        var pile = new StackPanel { Children = { TitrePage("Achats", "Le Compagnon cherche les bonnes annonces. C'est toujours vous qui achetez."), Choix(["Équipement", "Tablettes"], enTablettes ? "Tablettes" : "Équipement", v => { enTablettes = v == "Tablettes"; Aller("Achats"); }) } };
+        var pile = new StackPanel { Children = { TitrePage("Achats", "Le Compagnon cherche les bonnes annonces. C'est toujours vous qui achetez."), Choix(["Équipement", "Tablettes", "Waystones"], enWaystones ? "Waystones" : enTablettes ? "Tablettes" : "Équipement", v => { (enTablettes, enWaystones) = (v == "Tablettes", v == "Waystones"); Aller("Achats"); }) } };
+        if (enWaystones) { RemplirWaystones(pile); return pile; }
         if (enTablettes) { RemplirTablettes(pile); return pile; }
         var actuelle = pieces.FirstOrDefault(p => p.Place == place);
         var souhaits = new WrapPanel();
@@ -1226,7 +1448,7 @@ public sealed class Fenetre : Window
             Case("Ouvrir la fenêtre au lancement du jeu", "Sans prendre la main au jeu. Elle se rouvre là où vous l'aviez laissée.", reglages.FenetreAuLancement, v => Changer(reglages with { FenetreAuLancement = v })),
             Case("Fermer le Compagnon avec le jeu", Calculs.Present ? "Le moteur de calcul se ferme aussi." : "", reglages.FermerAvecJeu, v => Changer(reglages with { FermerAvecJeu = v })),
             Case("Démarrer avec Windows", "Inutile si vous passez par Steam.", Demarrage.Actif, v => { try { Demarrage.Actif = v; } catch (Exception e) when (e is UnauthorizedAccessException or IOException) { Dire("Windows refuse : " + e.Message); } })));
-        if (Calculs.Present) pile.Children.Add(Carte("Personnage",
+        if (Calculs.Compte) pile.Children.Add(Carte("Personnage",
             Case("Mettre à jour au lancement du jeu", "Reprend l'équipement et l'arbre du jeu, puis enregistre le build.", reglages.ImportAuto, v => Changer(reglages with { ImportAuto = v })),
             Bouton("Se connecter à Path of Exile", () => _ = ConnecterAsync()),
             T("À faire seulement si le Compagnon dit que la connexion est perdue.", 13, Doux)));
@@ -1312,6 +1534,23 @@ public sealed class Fenetre : Window
         icones = await Icones.LireAsync(perso.Nom);
         if (objet is not null) comparaison = await perso.ComparerAsync(objet);
     }
+
+    public async Task<string> EssaiImportAsync(string texte, string nom)
+    {
+        var p = await Compagnon.Import.PersonnageAsync(texte, nom);
+        if (!await calculs.OuvrirAsync()) throw new ErreurCalcul(calculs.Etat);
+        await calculs.AppelerAsync("build_open", new() { ["path"] = p.Fichier, ["discard_unsaved"] = true });
+        await perso.TrouverPrincipaleAsync();
+        await perso.LireAsync();
+        competences = await perso.CompetencesAsync();
+        pieces = await perso.EquipementAsync();
+        arbre.Oublier();
+        return $"{perso.Nom} : {perso.Base} {perso.Classe} {perso.Niveau}, {perso.Competence}, DPS {perso.V("TotalDPS"):0}, Life {perso.V("Life"):0}, EHP {perso.V("TotalEHP"):0}, {pieces.Length} pièces, au repos {perso.AuRepos:0}";
+    }
+
+    public void EssaiGuide(string f) { arbre.Choisi = f; arbre.Oublier(); }
+    public string EssaiPlan() => $"arbre {arbre.Pris.Count} pris, guide {arbre.Guide ?? "aucun"}, à faire {arbre.Suivi(false)?.Maintenant.Length}, plus tard {arbre.Suivi(false)?.PlusTard.Length}, pistes {arbre.Pistes.Length}";
+    public Task EssaiFermerAsync() => calculs.FermerAsync();
 
     public void EssaiPrix()
     {

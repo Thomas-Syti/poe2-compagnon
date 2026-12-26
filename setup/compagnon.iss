@@ -1,7 +1,7 @@
 ﻿; Installateur de PoE2 Compagnon. Se construit avec Inno Setup 6 :
 ;   ISCC /DSource="<dossier du programme>" /DSortie="<dossier>" setup\compagnon.iss
 #ifndef Version
-  #define Version "1.0"
+  #define Version "1.1"
 #endif
 #define Nom "PoE2 Compagnon"
 
@@ -52,6 +52,8 @@ Filename: "{app}\LISEZ-MOI.txt"; Description: "Lire la notice"; Flags: postinsta
 Type: files; Name: "{app}\Avec le jeu.lnk"
 Type: files; Name: "{app}\en-cours"
 Type: files; Name: "{app}\journal.txt"
+Type: files; Name: "{app}\moteur.log"
+Type: files; Name: "{app}\moteur\Settings.xml"
 Type: filesandordirs; Name: "{app}\prix"
 Type: filesandordirs; Name: "{app}\icones"
 
@@ -75,7 +77,7 @@ begin
   { « Démarrer avec Windows », seulement si l'entrée vise bien cette installation. }
   if RegQueryStringValue(HKCU, Demarrage, '{#Nom}', Ligne) and (Pos(Lowercase(ExpandConstant('{app}\')), Lowercase(Ligne)) > 0) then
     RegDeleteValue(HKCU, Demarrage, '{#Nom}');
-  if DirExists(ExpandConstant('{app}')) and (SuppressibleMsgBox('Effacer aussi vos réglages et votre historique (coffre, points d''Atlas) ?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES) then
+  if DirExists(ExpandConstant('{app}')) and (SuppressibleMsgBox('Effacer aussi vos réglages et votre historique (coffre, points d''Atlas, builds importés) ?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES) then
   begin
     DeleteFile(ExpandConstant('{app}\reglages.json'));
     DeleteFile(ExpandConstant('{app}\atlas-pris.json'));
@@ -83,6 +85,8 @@ begin
     DeleteFile(ExpandConstant('{app}\butins.json'));
     DeleteFile(ExpandConstant('{app}\bilan-jour.json'));
     DeleteFile(ExpandConstant('{app}\progression.json'));
+    DelTree(ExpandConstant('{app}\moteur\Builds'), True, True, True);
+    RemoveDir(ExpandConstant('{app}\moteur'));
     RemoveDir(ExpandConstant('{app}'));
   end;
 end;

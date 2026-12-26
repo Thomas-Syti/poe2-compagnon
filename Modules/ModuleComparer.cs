@@ -41,7 +41,7 @@ public sealed partial class ModuleComparer(Services s) : Module(s)
             try
             {
                 if (!await perso.Calculs.OuvrirAsync()) throw new ErreurCalcul(perso.Calculs.Etat);
-                bool rare = Vente.Convient(texte);
+                bool rare = Calculs.Compte && Vente.Convient(texte);
                 var c = await perso.ComparerAsync(texte);
                 if (c is null && !rare) { Effacer(); ou = null; return 100; }
                 var (titre, couleur, lignes) = c is null ? ("NE S'ÉQUIPE PAS", Trait.Gris, []) : Presenter(c);

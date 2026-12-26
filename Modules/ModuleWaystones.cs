@@ -73,12 +73,15 @@ public sealed class ModuleWaystones(Services s) : ModuleInfobulle(s)
 
     private static readonly Brush Rouge = Trait.B(255, 92, 80);
 
-    private static (Risque Risque, string Texte) Lire(WaystoneModReading m)
+    public static (string Texte, int Risque) Avis(string stat, int? valeur) { var (r, t) = Lire(stat, valeur); return (t, (int)r); }
+    private static (Risque Risque, string Texte) Lire(WaystoneModReading m) => Lire(m.Mod.Stat, m.Value);
+
+    private static (Risque Risque, string Texte) Lire(string stat, int? lue)
     {
-        string v = m.Value is { } n ? n + " %" : "? %";
-        int valeur = m.Value ?? 0;
+        string v = lue is { } n ? n + " %" : "? %";
+        int valeur = lue ?? 0;
         Risque Si(int seuil) => valeur >= seuil ? Risque.Moyen : Risque.Faible;
-        return m.Mod.Stat switch
+        return stat switch
         {
             "map_additional_player_maximum_resistances_%" => (Risque.Fort, $"Max Resistances −{v}"),
             "map_player_life_and_es_recovery_speed_+%_final" => (Risque.Fort, $"Life Recovery −{v} : Leech et Life Regeneration en souffrent"),

@@ -25,15 +25,29 @@ CE QU'IL FAIT
 - Atlas : les prochains points à prendre, dans l'ordre. Défilez chaque arbre une fois au début.
 - Coffre et inventaire : le total, sous la fenêtre. Un bouton montre ou cache les prix sur les objets.
 - Waystones : les lignes dangereuses, surtout pour un personnage de mêlée.
+- Recherche : le texte à coller dans le coffre du jeu (Ctrl+F) pour éclairer les bonnes waystones ou
+  tablettes, par exemple 40 % de Monster Effectiveness ou plus, sans les lignes dangereuses.
 - Sessions : vos maps, leur durée, vos morts.
 - Filtre : un filtre d'objets à partir de votre filtre NeverSink, avec les prix du jour.
 Ctrl+Alt+R : relire l'écran. Ctrl+Alt+S : copier l'écran avec les étiquettes.
 Le petit bouton à côté de chaque affichage l'allume ou l'éteint.
 
+VOTRE PERSONNAGE ET UN BUILD À SUIVRE (facultatif, sans compte)
+Page Builds. Pour votre personnage, collez un code Path of Building ou un lien de partage :
+- poe.ninja : ouvrez votre personnage dans Builds et copiez son code Path of Building ;
+- Path of Building (gratuit) : Import/Export, puis Generate et Copy ;
+- un lien pobb.in, maxroll.gg/poe2/pob, poe.ninja/poe2/pob, poe2db.tw/pob ou pob.codes.
+Vous aurez vos chiffres, votre équipement, et Ctrl+C sur un objet dira ce que vous gagnez ou perdez.
+À refaire quand vous changez d'équipement.
+Pour suivre un guide, ajoutez son fichier .build :
+- Maxroll : dans le planner du guide, « Export Build Planner (GGG) » ;
+- Mobalytics : en bas du guide, « Build Planner Export ».
+La page Arbre donne alors les points à prendre, dans l'ordre.
+
 CE QU'IL LIT
 L'image du jeu, l'objet que vous copiez avec Ctrl+C dans le jeu, et le journal du jeu (logs\Client.txt),
 où seules les lignes de changement de zone et de mort comptent, jamais les messages.
-Il demande les prix à poe.ninja. Il ne clique pas, n'appuie sur aucune touche, ne lit pas la mémoire du jeu
+Il demande les prix à poe.ninja, et le code d'un build au site du lien que vous collez. Il ne clique pas, n'appuie sur aucune touche, ne lit pas la mémoire du jeu
 et n'envoie rien à personne. Vos réglages restent dans son dossier.
 
 LIMITES
@@ -44,4 +58,5 @@ MENTIONS
 Outil de joueur gratuit, sans lien avec Grinding Gear Games, qui n'approuve aucun outil externe : vous
 l'utilisez à vos risques. Path of Exile et ses images appartiennent à Grinding Gear Games. Prix : poe.ninja.
 Lecture d'image reprise de poe2pricer (saxe78) et poe2-ritual-checker (Dev-Jahn), licence MIT : voir
-LICENCE-poe2pricer.txt et THIRD_PARTY_NOTICES.md.
+LICENCE-poe2pricer.txt et THIRD_PARTY_NOTICES.md. Calculs : formules de Path of Building Community (MIT), voir
+moteur\LICENSE.md. Sans lien avec Path of Building, Maxroll, Mobalytics ou poe.ninja.

@@ -13,7 +13,7 @@ public sealed class Moteur(Services services) : IDisposable
 
     // La liste des modules : c'est ici qu'on en ajoute.
     // Trois demandent le moteur de calcul : absents de l'édition légère.
-    public static Module[] Creer(Services s) => [.. Tous(s).Where(m => Calculs.Present || m.Cle is not ("bases" or "talents"))];
+    public static Module[] Creer(Services s) => [.. Tous(s).Where(m => (Calculs.Compte || m.Cle != "bases") && (Calculs.Present || m.Cle != "talents"))];
     private static Module[] Tous(Services s) => [new Modules.ModuleRituel(s), new Modules.ModuleUniques(s), new Modules.ModuleMonnaies(s), new Modules.ModuleBases(s), new Modules.ModuleCoffre(s), new Modules.ModuleWaystones(s), new Modules.ModuleTablettes(s), new Modules.ModuleComparer(s), new Modules.ModuleAtlas(s), new Modules.ModuleTalents(s), new Modules.ModuleInventaire(s)];
 
     public void Demarrer()

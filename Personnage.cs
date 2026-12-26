@@ -65,13 +65,16 @@ public sealed partial class Personnage(Calculs calculs)
 
     // En combat : Frenzy Charges et Rage au plus haut. Eviscerate ne part pas sans Frenzy Charge : les
     // chiffres au repos ne décrivent rien de réel. Ne change rien au build.
-    public static JsonObject Combat => new() { ["useFrenzyCharges"] = true, ["multiplierRage"] = 100 };
+    // Un personnage importé par son code garde ses propres réglages : le joueur les a choisis dans Path of Building.
+    public static JsonObject Combat => Calculs.Compte ? new() { ["useFrenzyCharges"] = true, ["multiplierRage"] = 100 } : [];
     private static readonly string[] Essayes = [.. Suivis.Select(s => s.Cle), "Evasion", "FireResistTotal", "ColdResistTotal", "LightningResistTotal", "ChaosResistTotal"];
     private Dictionary<string, double> reperes = [];
     public bool EnCombat { get; private set; }
+    public double AuRepos { get; private set; } // DPS sans Charges ni Rage
 
     private async Task<Dictionary<string, double>> EnCombatAsync(IEnumerable<string> champs)
     {
+        if (!Calculs.Compte) return [];
         try
         {
             var v = (await calculs.AppelerAsync("simulate", new() { ["config"] = Combat, ["fields"] = new JsonArray([.. champs.Select(c => (JsonNode)c)]) }))["values"]!.AsObject();
@@ -79,6 +82,38 @@ public sealed partial class Personnage(Calculs calculs)
             return v.Where(x => x.Value?["after"] is JsonValue j && j.TryGetValue<double>(out _)).ToDictionary(x => x.Key, x => x.Value!["after"]!.GetValue<double>());
         }
         catch (ErreurCalcul) { EnCombat = false; return []; } // build sans ces options, ou qui les a déjà
+    }
+
+    // Un essai sans rien à essayer : les chiffres actuels, sous la même forme.
+    public static async Task<JsonNode> SimulerAsync(Calculs calculs, JsonObject demande)
+    {
+        if (demande.ContainsKey("config") || demande.ContainsKey("allocate") || demande.ContainsKey("remove") || demande.ContainsKey("equip")) return await calculs.AppelerAsync("simulate", demande);
+        var r = await calculs.AppelerAsync("build_stats", new() { ["sidebar"] = false, ["fields"] = demande["fields"]!.DeepClone() });
+        var v = new JsonObject();
+        foreach (var (cle, x) in r["values"]!.AsObject()) v[cle] = new JsonObject { ["before"] = x?.DeepClone(), ["after"] = x?.DeepClone() };
+        return new JsonObject { ["values"] = v };
+    }
+
+    // Les compétences du personnage qui peuvent frapper : le code importé en désigne parfois une qui ne fait pas de dégâts.
+    public async Task<(int Groupe, string Nom, bool Choisie)[]> CompetencesAsync() =>
+        [.. (await calculs.AppelerAsync("skills_get"))["groups"]!.AsArray().Where(g => g!["enabled"]?.GetValue<bool>() == true || g["main"]?.GetValue<bool>() == true)
+            .Select(g => (Groupe: g!["index"]!.GetValue<int>(), Nom: g["gems"]!.AsArray().FirstOrDefault(x => x!["support"]?.GetValue<bool>() != true)?["name"]?.GetValue<string>() ?? "", Choisie: g["main"]?.GetValue<bool>() == true)).Where(g => g.Nom != "")];
+
+    public async Task ChoisirAsync(int groupe) => await calculs.AppelerAsync("skills_set", new() { ["mainSkill"] = new JsonObject { ["group"] = groupe } });
+
+    // Garde la compétence du code si elle frappe ; sinon, celle qui frappe le plus fort.
+    public async Task TrouverPrincipaleAsync()
+    {
+        async Task<double> Dps() => (await calculs.AppelerAsync("build_stats", new() { ["sidebar"] = false, ["fields"] = new JsonArray("TotalDPS") }))["values"]?["TotalDPS"] is JsonValue j && j.TryGetValue<double>(out var d) ? d : 0;
+        if (await Dps() > 1) return;
+        var l = await CompetencesAsync();
+        int depart = l.FirstOrDefault(c => c.Choisie).Groupe;
+        (int Groupe, double Dps) mieux = (depart, 1);
+        foreach (var c in l.Where(c => c.Groupe != depart).Take(14))
+            try { await ChoisirAsync(c.Groupe); if (await Dps() is var d && d > mieux.Dps) mieux = (c.Groupe, d); }
+            catch (ErreurCalcul) { }
+        if (mieux.Groupe > 0) await ChoisirAsync(mieux.Groupe);
+        await calculs.AppelerAsync("build_save");
     }
 
     // À appeler avant une série d'essais : les chiffres actuels, dans les mêmes conditions.
@@ -92,6 +127,7 @@ public sealed partial class Personnage(Calculs calculs)
         Base = b?["class"]?.GetValue<string>() ?? "";
         (Classe, Competence) = (b?["ascendancy"]?.GetValue<string>() ?? "", b?["mainSkill"]?.GetValue<string>() ?? "");
         Valeurs = r["values"]?.AsObject().Where(v => v.Value is JsonValue j && j.TryGetValue<double>(out _)).ToDictionary(v => v.Key, v => v.Value!.GetValue<double>()) ?? [];
+        AuRepos = V("TotalDPS");
         foreach (var (cle, valeur) in await EnCombatAsync(Suivis.Select(s => s.Cle).Concat(Autres))) Valeurs[cle] = valeur;
     }
 

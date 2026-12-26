@@ -30,6 +30,18 @@ Les prochains points sont numérotés sur l'arbre du jeu. L'outil voit ceux que 
 
 Le prix de chaque objet, quoi prendre avec votre Tribute, et les Omens grisés à vérifier avant un reroll.
 
+## Vos bonnes waystones, éclairées d'un coup
+
+![La page Recherche](docs/recherche.png)
+
+Choisissez : 40 % de Monster Effectiveness, 15 % de Pack Size, sans telle ligne dangereuse. L'outil écrit la recherche, vous la collez dans le coffre avec Ctrl+F.
+
+## Importez votre personnage et suivez un build
+
+![Un personnage importé](docs/personnage.png)
+
+Sans compte ni mot de passe : collez le code de votre personnage (poe.ninja, Path of Building, pobb.in...). Vous voyez vos chiffres, et Ctrl+C sur un objet dit ce que vous gagnez ou perdez. Ajoutez un fichier **.build** de Maxroll ou de Mobalytics : la page Arbre donne les points à prendre, dans l'ordre.
+
 ## Et aussi
 
 - **Coffre et inventaire :** la valeur totale de l'onglet ouvert.
@@ -44,7 +56,7 @@ Dans le jeu, le Rituel, l'Atlas et le coffre ont chacun leur petit bouton allum�
 
 ## Est-ce sûr ?
 
-Le Compagnon regarde l'image du jeu, l'objet que vous copiez avec Ctrl+C, et le journal du jeu (changements de zone et morts seulement, jamais les messages). Il demande les prix à [poe.ninja](https://poe.ninja). Il ne clique pas, n'appuie sur aucune touche, ne lit pas la mémoire du jeu et n'envoie rien à personne.
+Le Compagnon regarde l'image du jeu, l'objet que vous copiez avec Ctrl+C, et le journal du jeu (changements de zone et morts seulement, jamais les messages). Il demande les prix à [poe.ninja](https://poe.ninja), et le code d'un build au site du lien que vous collez. Il ne clique pas, n'appuie sur aucune touche, ne lit pas la mémoire du jeu et n'envoie rien à personne.
 
 C'est un outil de joueur gratuit, sans lien avec Grinding Gear Games, qui n'approuve aucun outil externe : vous l'utilisez à vos risques.
 
@@ -64,6 +76,8 @@ Avec [Inno Setup 6](https://jrsoftware.org/isinfo.php) installé, le setup est c
 
 L'ordre des points d'Atlas est dans [ordre_atlas.py](ordre_atlas.py) : il se change en une ligne. Il a été choisi après comparaison de plusieurs guides, dont [Metabot](https://metabot.gg/en/path-of-exile-2/guides/atlas-guide), [Raiddex](https://raiddex.com/en/path-of-exile-2/guides/atlas-passive-tree), [Xboosty](https://xboosty.com/blog/path-of-exile-2/poe-2-atlas-tree-guide-node-order-and-first-maps-in-1-0-134), [Guides-factory](https://guides-factory.com/guides/poe2-abyss-farming-guide) et [Poe2fun](https://poe2fun.com/guides/breach-atlas-passives-guide).
 
+Les calculs de personnage utilisent les formules de Path of Building. Pour les inclure, donnez à `construire.sh` le dossier d'un [Path of Building PoE2 avec MCP](https://github.com/filipecavalc/PathOfBuilding-PoE2-mcp), corrigé par `outils/corriger.py` : `MOTEUR=<dossier> bash construire.sh ...`. `outils/preparer_moteur.py` en retire tout ce qui touche à un compte.
+
 ## Licence
 
-Code sous [licence MIT](LICENSE). La lecture d'image est reprise de [poe2pricer](https://github.com/saxe78/poe2pricer) (saxe78) et de [poe2-ritual-checker](https://github.com/Dev-Jahn/poe2-ritual-checker) (Dev-Jahn), licence MIT : voir [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Les images, noms et textes du jeu appartiennent à Grinding Gear Games.
+Code sous [licence MIT](LICENSE). La lecture d'image est reprise de [poe2pricer](https://github.com/saxe78/poe2pricer) (saxe78) et de [poe2-ritual-checker](https://github.com/Dev-Jahn/poe2-ritual-checker) (Dev-Jahn), licence MIT : voir [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Les formules de calcul viennent de [Path of Building Community](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) (MIT). Projet sans lien avec Path of Building, Maxroll, Mobalytics ou poe.ninja. Les images, noms et textes du jeu appartiennent à Grinding Gear Games.

@@ -33,7 +33,8 @@ public sealed partial class Arbre(Calculs calculs)
     public string? Auteur { get; private set; }
     public int Lecture { get; private set; }
     public EcartGemmes[] Gemmes { get; private set; } = [];
-    private string? fichierGuide;
+    private string? fichierGuide, classeCarte;
+    public string? Choisi { get; set; } // le guide que le joueur a désigné
     public PlanBuild? Suivi(bool lettre) => lettre ? ALaLettre ?? SansPerte : SansPerte;
     public Piste[] Pistes { get; private set; } = [];
     public string? Guide { get; private set; }
@@ -44,13 +45,13 @@ public sealed partial class Arbre(Calculs calculs)
     private int oublis;
     public void Oublier() => (oublis, Connu, Pris, SansPerte, ALaLettre, Jeux, Pistes) = (oublis + 1, false, [], null, null, [], []); // le personnage a changé
 
-    private static JsonObject Combat => Personnage.Combat;
+    private static JsonObject AvecCombat(JsonObject demande) { if (Personnage.Combat is { Count: > 0 } c) demande["config"] = c; return demande; }
     private static readonly Chiffre[] Utiles = [.. Personnage.Suivis.Where(s => s.Cle is "TotalDPS" or "TotalEHP" or "Life" or "Mana" or "Armour" or "ManaCost" or "PhysicalMaximumHitTaken")];
 
     public async Task LireAsync(string classe, int niveau)
     {
         int moment = oublis;
-        if (Carte.Count == 0) (Carte, Rayons) = LireCarte(Path.Combine(Calculs.Dossier, "TreeData", "1_0", "tree.json"), classe);
+        if (Carte.Count == 0 || classe != classeCarte) (Carte, Rayons, classeCarte) = LireCarte(Path.Combine(Calculs.Dossier, "TreeData", "1_0", "tree.json"), classe) is var (c0, r0) ? (c0, r0, classe) : default;
         var pris = new Dictionary<int, int>();
         for (int depart = 0; ;)
         {
@@ -72,15 +73,20 @@ public sealed partial class Arbre(Calculs calculs)
     // essayé en combat, chemin compris.
     public async Task ChercherPistesAsync()
     {
-        async Task<IEnumerable<(int, int)>> Puissance(string stat) => (await calculs.AppelerAsync("tree_node_power", new() { ["stat"] = stat, ["sort"] = "perPoint", ["maxDepth"] = 4, ["limit"] = 40, ["types"] = new JsonArray("notable", "normal") }, 120))["nodes"]!.AsArray()
-            .Select(n => (n!["id"]!.GetValue<int>(), n["points"]!.GetValue<int>()));
+        async Task<IEnumerable<(int, int)>> Puissance(string stat)
+        {
+            // Sur un build très lourd, le moteur met trop longtemps et coupe : on s'en passe.
+            try { return (await calculs.AppelerAsync("tree_node_power", new() { ["stat"] = stat, ["sort"] = "perPoint", ["maxDepth"] = 4, ["limit"] = 40, ["types"] = new JsonArray("notable", "normal") }, 120))["nodes"]!.AsArray()
+                .Select(n => (n!["id"]!.GetValue<int>(), n["points"]!.GetValue<int>())); }
+            catch (Exception e) when (e is HttpRequestException or OperationCanceledException or ErreurCalcul) { Journal.Noter("talents à côté : " + e.Message); return []; }
+        }
         // Ce qui ne vaut qu'en combat n'apparaît pas au repos : on l'ajoute par son texte.
         async Task<IEnumerable<(int, int)>> Mot(string mot) => (await calculs.AppelerAsync("tree_search", new() { ["query"] = mot }))["nodes"]!.AsArray()
             .Where(n => n!["allocated"]?.GetValue<bool>() != true && n["type"]?.GetValue<string>() == "Notable" && n["pointsNeeded"]?.GetValue<int>() is <= 4 and > 0).Select(n => (n!["id"]!.GetValue<int>(), n["pointsNeeded"]!.GetValue<int>()));
         var candidats = (await Puissance("TotalDPS")).Concat(await Puissance("TotalEHP")).Concat(await Mot("Rage")).Concat(await Mot("Frenzy")).DistinctBy(c => c.Item1).Where(c => Carte.TryGetValue(c.Item1, out var n) && !n.Quete).ToArray();
         JsonArray Champs() => new("TotalDPS", "TotalEHP");
         double V(JsonNode v, string c) => v[c]?["after"] is JsonValue j && j.TryGetValue<double>(out var d) ? d : 0;
-        var repos = (await calculs.AppelerAsync("simulate", new() { ["config"] = Combat, ["fields"] = Champs() }))["values"]!;
+        var repos = (await Personnage.SimulerAsync(calculs, AvecCombat(new() { ["fields"] = Champs() })))["values"]!;
         double dps = Math.Max(1, V(repos, "TotalDPS")), ehp = Math.Max(1, V(repos, "TotalEHP"));
         var l = new List<Piste>();
         foreach (var (id, points) in candidats)
@@ -88,7 +94,7 @@ public sealed partial class Arbre(Calculs calculs)
             {
                 var o = new JsonObject { ["node"] = id };
                 if (Carte[id].Attribut) o["attribute"] = "Strength";
-                var r = await calculs.AppelerAsync("simulate", new() { ["config"] = Combat, ["allocate"] = new JsonArray(o), ["fields"] = Champs() });
+                var r = await calculs.AppelerAsync("simulate", AvecCombat(new() { ["allocate"] = new JsonArray(o), ["fields"] = Champs() }));
                 // Le chemin passe parfois par des talents pris dans un seul Weapon Set : il faut alors les
                 // payer en points normaux, sans quoi le gain paraît presque gratuit.
                 var p = r["simulated"]?["passives"];
@@ -107,7 +113,7 @@ public sealed partial class Arbre(Calculs calculs)
     // Les chiffres en combat après avoir retiré puis pris ces points.
     private async Task<JsonNode> EssayerAsync(IEnumerable<int> retires, IEnumerable<(int Id, int Jeu, string? Attribut)> pris)
     {
-        var a = new JsonObject { ["config"] = Combat, ["fields"] = new JsonArray([.. Utiles.Select(u => (JsonNode)u.Cle)]) };
+        var a = AvecCombat(new() { ["fields"] = new JsonArray([.. Utiles.Select(u => (JsonNode)u.Cle)]) });
         if (retires.Any()) a["remove"] = new JsonArray([.. retires.Select(i => (JsonNode)i)]);
         if (pris.Any())
             a["allocate"] = new JsonArray([.. pris.Select(p =>
@@ -117,7 +123,7 @@ public sealed partial class Arbre(Calculs calculs)
                 if (Carte[p.Id].Attribut) o["attribute"] = p.Attribut ?? "Strength";
                 return (JsonNode)o;
             })]);
-        return await calculs.AppelerAsync("simulate", a);
+        return await Personnage.SimulerAsync(calculs, a);
     }
 
     private async Task<Resultat> PlanifierAsync(Dictionary<int, int> pris, int niveau, JsonNode points)
@@ -191,7 +197,9 @@ public sealed partial class Arbre(Calculs calculs)
         var corrige = ordre.Count + retires.Count == 0 ? repos : (await EssayerAsync(retires, ordre.Select(Triplet)))["values"]!;
 
         var commun = manque.Where(p => p.Jeu == 0).OrderBy(p => p.Numero).ToList();
-        if (strict) Enfiler(commun);
+        // Loin du guide (petit niveau) : son ordre tel quel, et seuls les premiers points sont chiffrés.
+        bool loin = commun.Count > 35;
+        if (strict || loin) Enfiler(commun);
         else
         {
             var groupes = new List<List<PasGuide>>();
@@ -220,7 +228,7 @@ public sealed partial class Arbre(Calculs calculs)
             int quand = i < horsNiveau || i - horsNiveau < libres ? 0 : niveau + 1 + i - horsNiveau - libres;
             if (quand > 100) break;
             Changement[] gains = [];
-            if (i >= horsNiveau)
+            if (i >= horsNiveau && (!loin || i < horsNiveau + 10))
                 try
                 {
                     var v = (await EssayerAsync(retires, ordre.Take(i + 1).Select(Triplet)))["values"]!;
@@ -267,14 +275,17 @@ public sealed partial class Arbre(Calculs calculs)
         var parCle = Carte.Values.ToDictionary(n => n.Cle, n => n.Id);
         (string Nom, PasGuide[] Pas)? meilleur = null;
         int commun = 20; // en dessous, ce n'est pas un guide de ce personnage
-        foreach (var f in Directory.EnumerateFiles(dossier, "*.build"))
+        bool impose = Choisi is { } voulu && File.Exists(voulu);
+        if (impose) commun = -1;
+        fichierGuide = null;
+        foreach (var f in impose ? [Choisi!] : Directory.EnumerateFiles(dossier, "*.build"))
             try
             {
                 var g = JsonNode.Parse(File.ReadAllText(f))!;
-                var pas = g["passives"]!.AsArray().Where(p => parCle.ContainsKey(p!["id"]!.GetValue<string>())).Select(p =>
+                var pas = g["passives"]!.AsArray().Where(p => parCle.ContainsKey(p!["id"]!.GetValue<string>())).Select((p, rang) =>
                 {
                     string t = p!["additional_text"]?.GetValue<string>() ?? "";
-                    return new PasGuide(parCle[p["id"]!.GetValue<string>()], p["weapon_set"]?.GetValue<int>() ?? 0, Numero().Match(t) is { Success: true } m ? int.Parse(m.Groups[1].Value) : 999, Teinte().Match(t) is { Success: true } c ? Attribut(c) : null);
+                    return new PasGuide(parCle[p["id"]!.GetValue<string>()], p["weapon_set"]?.GetValue<int>() ?? 0, Numero().Match(t) is { Success: true } m ? int.Parse(m.Groups[1].Value) : 1000 + rang, Teinte().Match(t) is { Success: true } c ? Attribut(c) : null);
                 }).ToArray();
                 int n = pas.Count(p => pris.ContainsKey(p.Id));
                 if (n > commun) (commun, fichierGuide, Auteur, meilleur) = (n, f, g["author"]?.GetValue<string>(), (g["name"]?.GetValue<string>() ?? Path.GetFileNameWithoutExtension(f), pas));

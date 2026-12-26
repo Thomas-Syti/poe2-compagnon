@@ -19,6 +19,14 @@ public sealed record Reglages
     public Dictionary<string, string[]> LignesTablettes { get; init; } = []; // par type de tablette
     public Dictionary<string, string> PlansAtlas { get; init; } = []; // arbre -> ordre suivi
     public bool GuideALaLettre { get; init; } // page Build : suivre le guide même s'il fait perdre du DPS
+    // Recherche de waystones : page Recherche et page Achats.
+    public Dictionary<string, int> WaystoneMinis { get; init; } = new() { ["Monster Effectiveness"] = 40 };
+    public string[] WaystoneSauf { get; init; } = [];
+    public bool WaystoneToutes { get; init; } = true;
+    public int WaystoneTier { get; init; } = 15;
+    public int WaystoneRetours { get; init; }
+
+    public string? GuideChoisi { get; init; } // le fichier .build à suivre ; null : celui qui ressemble le plus au personnage
     public string[] ModulesEteints { get; init; } = [];
 
     public bool PrixSurCases { get; init; } // écrire les prix sur les cases de l'inventaire et des onglets : cache les icônes, donc éteint

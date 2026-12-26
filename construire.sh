@@ -5,6 +5,8 @@ set -e
 P="$(cd "$(dirname "$0")" && pwd)"; F="$1/PoE2 Compagnon"; cd "$P"
 rm -rf "$F"; dotnet publish -c Release -o "$F" -p:SelfContained=true -p:PublishSingleFile=true -p:DebugType=none --nologo -v q
 rm -rf "$F/moteur"
+# Le moteur de calcul (formules de Path of Building), sans rien qui touche à un compte. MOTEUR : son dossier.
+[ -n "$MOTEUR" ] && python outils/preparer_moteur.py "$MOTEUR" "$F/moteur"
 cp LISEZ-MOI.txt "$F/LISEZ-MOI.txt"; cp LICENCE-poe2pricer.txt THIRD_PARTY_NOTICES.md "$F/"
 python - "$F" "$2" <<'PY'
 import sys, os, zipfile

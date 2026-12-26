@@ -29,6 +29,8 @@ public static class Program
         if (args is ["--test-achats", var bilanAchats, var piece, var max, .. var voulu]) return EssaiAchats(bilanAchats, piece, double.Parse(max), voulu);
         if (args is ["--relancer"]) return EventWaitHandle.TryOpenExisting(Relance, out var signal) && signal.Set() ? 0 : 1;
         if (args is ["--steam", .. var commande]) return Steam.Lancer(commande);
+        if (args is ["--test-recherche", var rechercheOu]) return EssaiRecherche(rechercheOu);
+        if (args is ["--test-import", var importOu, .. var codes]) return EssaiImport(importOu, codes);
         if (args is ["--test-pages", var pagesOu]) return EssaiPages(pagesOu);
         if (args is ["--test-moteur", var bilan]) return EssaiMoteur(bilan);
         if (args is ["--test-calculs", var racine, .. var objets]) return EssaiCalculs(racine, objets);
@@ -173,6 +175,73 @@ public static class Program
         rapport.Add("== titres");
         foreach (var t in new[] { "Ventor's Gamble|Gold Ring", "Defiance of Destiny|Jade Amulet", "Gold Ring|Ring", "Superior Leaden Greathammer|Two Hand Mace", "VENTORS GAMBIE|GOLD RING", "Blight Tread|Dragonscale Boots", "" })
             rapport.Add($"  {t} -> {Estimateur.Estimer(t.Split('|'), livre, new Reglages())?.Texte ?? "rien"}");
+        File.WriteAllLines(sortie + ".txt", rapport);
+        return 0;
+    }
+
+    // La recherche du coffre, comparée à un vrai calcul sur des waystones tirées au hasard.
+    private static int EssaiRecherche(string sortie)
+    {
+        var l = new List<string>();
+        int faux = 0, cas = 0;
+        for (int n = 1; n <= 200; n++)
+            for (int v = 0; v <= 320; v++)
+            {
+                cas++;
+                if (System.Text.RegularExpressions.Regex.IsMatch($"Pack Size: +{v}%", $"pack size: .{Recherche.AuMoins(n)}%", System.Text.RegularExpressions.RegexOptions.IgnoreCase) != v >= n && faux++ < 5) l.Add($"FAUX : au moins {n}, valeur {v}, {Recherche.AuMoins(n)}");
+            }
+        l.Add($"nombres : {cas} cas, {faux} faux ; 40 = {Recherche.AuMoins(40)}, 45 = {Recherche.AuMoins(45)}, 7 = {Recherche.AuMoins(7)}, 120 = {Recherche.AuMoins(120)}");
+        foreach (var x in Recherche.Lignes) l.Add($"  {Recherche.Morceau(x.Texte, Recherche.Lignes.Select(y => y.Texte)),-26} <- {x.Texte}");
+        var h = new Random(5);
+        string[] sauf = ["map_additional_player_maximum_resistances_%", "map_player_life_and_es_recovery_speed_+%_final", "map_monsters_critical_strike_chance_+%"];
+        int erreurs = 0;
+        for (int i = 0; i < 20000; i++)
+        {
+            var c = Recherche.Chiffres.ToDictionary(k => k, _ => h.Next(4) == 0 ? 0 : h.Next(5, 130));
+            var mods = Recherche.Lignes.OrderBy(_ => h.Next()).Take(h.Next(0, 7)).ToArray();
+            int tier = h.Next(13, 17), vies = h.Next(0, 6);
+            string[] objet = ["Doom Span", $"Waystone (Tier {tier})", $"Revives Available: {vies}", .. c.Where(x => x.Value > 0).Select(x => $"{x.Key}: +{x.Value}%"), "Item Level: 79", .. mods.Select(m => m.Texte.Replace("#", h.Next(5, 99).ToString())), "Can be used in a Map Device, allowing you to enter a Map. Waystones can only be used once."];
+            var minis = Recherche.Chiffres.Where(_ => h.Next(2) == 0).ToDictionary(k => k, _ => h.Next(10, 90));
+            bool toutes = h.Next(2) == 0;
+            int demande = h.Next(0, 3);
+            string t = Recherche.Waystones(minis, toutes, 15, demande, sauf);
+            bool vrai = tier >= 15 && vies >= demande && (minis.Count == 0 || (toutes ? minis.All(m => c[m.Key] >= m.Value) : minis.Any(m => c[m.Key] >= m.Value))) && !mods.Any(m => sauf.Contains(m.Stat));
+            if (Recherche.Trouve(t, objet) != vrai && erreurs++ < 5) l.Add($"ÉCART {vrai} : {t}\n      {string.Join(" / ", objet)}");
+        }
+        l.Add($"waystones : 20000 essais, {erreurs} écarts");
+        l.Add("exemple : " + Recherche.Waystones(new Dictionary<string, int> { ["Monster Effectiveness"] = 40 }, true, 15, 0, []));
+        l.Add("exemple : " + Recherche.Waystones(new Dictionary<string, int> { ["Monster Effectiveness"] = 40, ["Pack Size"] = 15 }, true, 15, 1, sauf));
+        foreach (var t in Tablettes.Types) { var b = Tablettes.Lignes(t).Where(x => x.Bonne).Select(x => x.Texte).ToArray(); var s = Recherche.TabletteQui(t, b); l.Add($"{s.Length} {s}"); }
+        var f = new Fenetre();
+        f.Aller("Recherche");
+        Rendre((FrameworkElement)f.Content, 1180, 1500, null, sortie + ".png");
+        File.WriteAllLines(sortie, l);
+        return 0;
+    }
+
+    // Des personnages importés par leur code, comme le ferait un joueur ; un fichier .build ajoute un guide.
+    private static int EssaiImport(string sortie, string[] codes)
+    {
+        var rapport = new List<string>();
+        var f = new Fenetre();
+        foreach (var c in codes)
+        {
+            var t = System.Diagnostics.Stopwatch.StartNew();
+            string nom = Path.GetFileNameWithoutExtension(c);
+            try
+            {
+                if (c.EndsWith(".build")) { f.EssaiGuide(c); rapport.Add($"guide {nom}"); }
+                else rapport.Add(Task.Run(() => f.EssaiImportAsync(c.StartsWith("http") ? c : File.ReadAllText(c), nom.Length > 40 ? "lien" : nom)).GetAwaiter().GetResult() + $" ({t.ElapsedMilliseconds} ms)");
+                try { Task.Run(f.EssaiArbreAsync).GetAwaiter().GetResult(); rapport.Add("   " + f.EssaiPlan()); } catch (Exception e) when (e is ErreurCalcul or InvalidOperationException) { rapport.Add("   arbre : " + e.Message); }
+                foreach (var p in new[] { "Personnage", "Équipement", "Arbre", "Builds" })
+                {
+                    f.Aller(p);
+                    Rendre((FrameworkElement)f.Content, 1180, p is "Builds" or "Arbre" ? 1300 : 900, null, $"{sortie}-{nom}-{p}.png");
+                }
+            }
+            catch (Exception e) when (e is ErreurCalcul) { rapport.Add($"{nom} : REFUSÉ : {e.Message}"); }
+        }
+        Task.Run(f.EssaiFermerAsync).GetAwaiter().GetResult();
         File.WriteAllLines(sortie + ".txt", rapport);
         return 0;
     }
@@ -468,7 +537,13 @@ public static class Program
         var rapport = new List<string>();
         var f = new Fenetre();
         var t = System.Diagnostics.Stopwatch.StartNew();
-        if (ou.EndsWith("Tablet"))
+        if (ou == "waystones")
+        {
+            Task.Run(() => f.EssaiWaystonesAsync(max, rapport.Add)).GetAwaiter().GetResult();
+            f.Aller("Achats");
+            Rendre((FrameworkElement)f.Content, 1180, 1900, null, racine + "-waystones.png");
+        }
+        else if (ou.EndsWith("Tablet"))
         {
             try { Task.Run(async () => { await f.EssaiTablettesAsync(ou, voulu.Length > 0 ? int.Parse(voulu[0]) : 2, max, e => { lock (rapport) rapport.Add($"{t.ElapsedMilliseconds} ms {e}"); }); }).GetAwaiter().GetResult(); }
             catch (Exception e) { rapport.Add(e.ToString()); }
