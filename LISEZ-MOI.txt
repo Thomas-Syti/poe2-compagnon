@@ -1,0 +1,44 @@
+POE2 COMPAGNON (édition légère)
+
+Un outil qui affiche des prix et des conseils par-dessus Path of Exile 2.
+Il ne demande ni compte, ni mot de passe. Rien à installer.
+
+INSTALLER
+1. Clic droit sur le fichier zip, « Extraire tout », dans un dossier où il restera (pas dans Program Files).
+2. Lancez « PoE2 Compagnon.exe ». Windows affichera sûrement « Windows a protégé votre ordinateur »,
+   car le programme n'est pas signé. Ne continuez (Informations complémentaires, Exécuter quand même)
+   que si vous l'avez reçu directement de la personne qui vous en a parlé.
+3. Dans le jeu : langue anglaise, affichage « Windowed Fullscreen ».
+
+L'OUVRIR AVEC LE JEU (facultatif)
+Page Réglages, « Copier la ligne pour Steam ». Dans Steam : clic droit sur Path of Exile 2, Propriétés,
+Options de lancement, coller. Pour revenir en arrière : videz cette ligne. Faites-le AVANT de supprimer ou
+de déplacer le dossier, sinon le jeu ne démarrera plus depuis Steam.
+Sans Steam : lancez simplement le Compagnon avant le jeu.
+
+CE QU'IL FAIT
+- Survol d'un unique, d'une monnaie, d'un Omen ou d'une tablette : son prix.
+- Rituel : prix et avis sur chaque objet. « ? » : non reconnu. « ! » ou « 4,8 div ? » : survolez-le.
+- Atlas : les prochains points à prendre, dans l'ordre. Défilez chaque arbre une fois au début.
+- Coffre et inventaire : le total, sous la fenêtre. Un bouton montre ou cache les prix sur les objets.
+- Waystones : les lignes dangereuses, surtout pour un personnage de mêlée.
+- Sessions : vos maps, leur durée, vos morts.
+- Filtre : un filtre d'objets à partir de votre filtre NeverSink, avec les prix du jour.
+Ctrl+Alt+R : relire l'écran. Ctrl+Alt+S : copier l'écran avec les étiquettes.
+Le petit bouton à côté de chaque affichage l'allume ou l'éteint.
+
+CE QU'IL LIT
+L'image du jeu, l'objet que vous copiez avec Ctrl+C dans le jeu, et le journal du jeu (logs\Client.txt),
+où seules les lignes de changement de zone et de mort comptent, jamais les messages.
+Il demande les prix à poe.ninja. Il ne clique pas, n'appuie sur aucune touche, ne lit pas la mémoire du jeu
+et n'envoie rien à personne. Tout reste dans son dossier : le supprimer supprime tout.
+
+LIMITES
+Prix indicatifs. Les objets rares et magiques n'ont pas de prix. Mis au point en 2560 x 1440 ; les autres
+écrans 16:9 sont adaptés, mais moins testés.
+
+MENTIONS
+Outil de joueur gratuit, sans lien avec Grinding Gear Games, qui n'approuve aucun outil externe : vous
+l'utilisez à vos risques. Path of Exile et ses images appartiennent à Grinding Gear Games. Prix : poe.ninja.
+Lecture d'image reprise de poe2pricer (saxe78) et poe2-ritual-checker (Dev-Jahn), licence MIT : voir
+LICENCE-poe2pricer.txt et THIRD_PARTY_NOTICES.md.

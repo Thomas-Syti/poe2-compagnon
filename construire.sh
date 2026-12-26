@@ -1,0 +1,21 @@
+#!/bin/bash
+# Construit la version à télécharger. Il faut le SDK .NET 10, Git Bash et Python.
+# Usage : bash construire.sh <dossier de travail court> <fichier.zip>
+set -e
+P="$(cd "$(dirname "$0")" && pwd)"; F="$1/PoE2 Compagnon"; cd "$P"
+rm -rf "$F"; dotnet publish -c Release -o "$F" -p:SelfContained=true -p:PublishSingleFile=true -p:DebugType=none --nologo -v q
+rm -rf "$F/moteur"
+cp LISEZ-MOI.txt "$F/LISEZ-MOI.txt"; cp LICENCE-poe2pricer.txt THIRD_PARTY_NOTICES.md "$F/"
+python - "$F" "$2" <<'PY'
+import sys, os, zipfile
+source, sortie = sys.argv[1:]
+interdits = {"Settings.xml", "reglages.json", "fortune.json", "journal.txt", "atlas-pris.json", "butins.json", "bilan-jour.json", "progression.json", "en-cours", "Avec le jeu.lnk"}
+if os.path.exists(sortie): os.remove(sortie)
+with zipfile.ZipFile(sortie, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+    for r, _, fichiers in os.walk(source):
+        for f in fichiers:
+            c = os.path.join(r, f)
+            if f in interdits: raise SystemExit("donnée personnelle dans la version : " + c)
+            z.write(c, os.path.join("PoE2 Compagnon", os.path.relpath(c, source)))
+print(os.path.getsize(sortie) // 1048576, "Mo")
+PY

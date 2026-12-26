@@ -1,0 +1,205 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+
+namespace Compagnon;
+
+// Un chiffre du personnage. Important : compte dans le verdict d'une comparaison.
+public sealed record Chiffre(string Cle, string Nom, string Suffixe = "", bool MoinsEstMieux = false);
+
+public sealed record Changement(Chiffre Quoi, double Avant, double Apres)
+{
+    public double Ecart => Apres - Avant;
+    public double Pourcent => Avant == 0 ? 0 : Ecart / Math.Abs(Avant) * 100;
+    public bool Bon => Quoi.MoinsEstMieux ? Ecart < 0 : Ecart > 0;
+    public string Texte => Quoi.Suffixe != "" ? $"{Quoi.Nom} {Avant:0} → {Apres:0} {Quoi.Suffixe}" : $"{Quoi.Nom} {Ecart:+#,0;−#,0} ({Pourcent:+0.0;−0.0} %)";
+}
+
+public sealed record Comparaison(string Objet, string Place, string Remplace, Changement[] Changements, string[] Manques)
+{
+    // Tous les chiffres demandés, avant et après.
+    public Dictionary<string, (double Avant, double Apres)> Valeurs { get; init; } = [];
+
+    private double P(string cle) => Changements.FirstOrDefault(c => c.Quoi.Cle == cle)?.Pourcent ?? 0;
+    public double Note => P("TotalDPS") + P("TotalEHP") - 50 * Manques.Length;
+    public bool Identique => Changements.Length == 0 && Manques.Length == 0;
+
+    // Mieux ou moins bon seulement quand les dégâts et la solidité vont dans le même sens.
+    public (string Texte, Avis Avis) Verdict()
+    {
+        double d = P("TotalDPS"), s = P("TotalEHP");
+        return Manques.Length > 0 ? ("IMPOSSIBLE TEL QUEL", Avis.PeuSur)
+            : Identique ? ("AUCUN CHANGEMENT", Avis.Laisser)
+            : d >= -0.5 && s >= -0.5 && d + s >= 2 ? ("MIEUX", d + s >= 10 ? Avis.Top : Avis.Prendre)
+            : d <= 0.5 && s <= 0.5 && d + s <= -2 ? ("MOINS BON", Avis.Laisser)
+            : ("À PESER", Avis.AVoir);
+    }
+}
+
+// Ce que le Compagnon sait du personnage, d'après le moteur de calcul.
+public sealed partial class Personnage(Calculs calculs)
+{
+    public static readonly Chiffre[] Suivis =
+    [
+        new("TotalDPS", "DPS"), new("Life", "Life"), new("TotalEHP", "Effective HP"), new("Mana", "Mana"), new("Armour", "Armour"),
+        new("PhysicalMaximumHitTaken", "Physical Max Hit"), new("FireResist", "Fire", "%"), new("ColdResist", "Cold", "%"), new("LightningResist", "Lightning", "%"), new("ChaosResist", "Chaos", "%"),
+        new("ManaCost", "Mana Cost", MoinsEstMieux: true), new("Str", "Strength"), new("Dex", "Dexterity"), new("Int", "Intelligence"), new("EffectiveMovementSpeedMod", "Movement Speed"),
+    ];
+    private static readonly string[] Autres =
+    [
+        "Speed", "AverageBurstDamage", "AverageBurstHits", "CritChance", "FireMaximumHitTaken", "ColdMaximumHitTaken", "LightningMaximumHitTaken", "ChaosMaximumHitTaken", "FireResistTotal", "ColdResistTotal", "LightningResistTotal", "ChaosResistTotal",
+        "MissingFireResist", "MissingColdResist", "MissingLightningResist", "MissingChaosResist", "Evasion", "Spirit", "SpiritUnreserved", "EnergyShield", "Ward", "ManaRegenRecovery", "MaximumRage",
+        "SheetPhysicalReduction", "SheetElementalReduction", "SheetChaosReduction", "RestElementalArmour", "RestChaosArmour", "ColdDamageReduction", "EvadeChance", "BlockChance", "RestDeflectionRating", "RestDeflectChance", "DeflectionRating", "DeflectChance",
+    ];
+
+    public Calculs Calculs => calculs;
+    public string Nom { get; private set; } = "";
+    public int Niveau { get; private set; }
+    public string Classe { get; private set; } = "";
+    public string Base { get; private set; } = ""; // classe de départ (Duelist...)
+    public string Competence { get; private set; } = "";
+    public Dictionary<string, double> Valeurs { get; private set; } = [];
+    public bool Connu => Valeurs.Count > 0;
+    public double ResistMax(string e) => V(e + "Resist") + V($"Missing{e}Resist");
+    public double V(string cle) => Valeurs.GetValueOrDefault(cle);
+
+    // En combat : Frenzy Charges et Rage au plus haut. Eviscerate ne part pas sans Frenzy Charge : les
+    // chiffres au repos ne décrivent rien de réel. Ne change rien au build.
+    public static JsonObject Combat => new() { ["useFrenzyCharges"] = true, ["multiplierRage"] = 100 };
+    private static readonly string[] Essayes = [.. Suivis.Select(s => s.Cle), "Evasion", "FireResistTotal", "ColdResistTotal", "LightningResistTotal", "ChaosResistTotal"];
+    private Dictionary<string, double> reperes = [];
+    public bool EnCombat { get; private set; }
+
+    private async Task<Dictionary<string, double>> EnCombatAsync(IEnumerable<string> champs)
+    {
+        try
+        {
+            var v = (await calculs.AppelerAsync("simulate", new() { ["config"] = Combat, ["fields"] = new JsonArray([.. champs.Select(c => (JsonNode)c)]) }))["values"]!.AsObject();
+            EnCombat = true;
+            return v.Where(x => x.Value?["after"] is JsonValue j && j.TryGetValue<double>(out _)).ToDictionary(x => x.Key, x => x.Value!["after"]!.GetValue<double>());
+        }
+        catch (ErreurCalcul) { EnCombat = false; return []; } // build sans ces options, ou qui les a déjà
+    }
+
+    // À appeler avant une série d'essais : les chiffres actuels, dans les mêmes conditions.
+    public async Task ReperesAsync() => reperes = await EnCombatAsync(Essayes);
+
+    public async Task LireAsync()
+    {
+        var r = await calculs.AppelerAsync("build_stats", new() { ["sidebar"] = false, ["fields"] = new JsonArray([.. Suivis.Select(s => s.Cle).Concat(Autres).Select(c => (JsonNode)c)]) });
+        var b = r["build"];
+        (Nom, Niveau) = (b?["name"]?.GetValue<string>() ?? "?", b?["level"]?.GetValue<int>() ?? 0);
+        Base = b?["class"]?.GetValue<string>() ?? "";
+        (Classe, Competence) = (b?["ascendancy"]?.GetValue<string>() ?? "", b?["mainSkill"]?.GetValue<string>() ?? "");
+        Valeurs = r["values"]?.AsObject().Where(v => v.Value is JsonValue j && j.TryGetValue<double>(out _)).ToDictionary(v => v.Key, v => v.Value!.GetValue<double>()) ?? [];
+        foreach (var (cle, valeur) in await EnCombatAsync(Suivis.Select(s => s.Cle).Concat(Autres))) Valeurs[cle] = valeur;
+    }
+
+    // Reprend le personnage tel qu'il est dans le jeu, puis enregistre. Refuse d'écraser un build
+    // modifié à la main et pas encore enregistré.
+    public async Task<Changement[]> MettreAJourAsync()
+    {
+        var etat = await calculs.AppelerAsync("app_status");
+        if (etat["build"]?["unsaved"]?.GetValue<bool>() == true) throw new ErreurCalcul("Le build a des changements non enregistrés : rien n'a été touché.");
+        if (etat["pathOfExileLogin"]?.GetValue<bool>() != true) throw new ErreurCalcul("Pas connecté à votre compte Path of Exile : page Réglages, « Se connecter ».");
+        await LireAsync();
+        var avant = Valeurs;
+        await calculs.AppelerAsync("import_character", new() { ["action"] = "import", ["name"] = Nom, ["parts"] = "both" });
+        await LireAsync();
+        await calculs.AppelerAsync("build_save");
+        Progression.Ajouter(this);
+        Journal.Noter($"personnage {Nom} mis à jour et enregistré");
+        return Ecarts(c => avant.GetValueOrDefault(c), V);
+    }
+
+    private static Changement[] Ecarts(Func<string, double> avant, Func<string, double> apres) =>
+        [.. Suivis.Select(s => new Changement(s, avant(s.Cle), apres(s.Cle))).Where(c => Math.Abs(c.Ecart) >= (c.Quoi.Cle == "EffectiveMovementSpeedMod" ? 0.005 : 0.5))];
+
+    public sealed record Piece(string Place, string Nom, string Rarete, string[] Lignes);
+
+    public async Task<Piece[]> EquipementAsync()
+    {
+        var r = await calculs.AppelerAsync("items_get", new() { ["limit"] = 1 });
+        string[] L(JsonNode? n, string cle) => n?[cle] is JsonArray a ? [.. a.Select(x => x!.GetValue<string>().Replace(" (not supported by Path of Building)", ""))] : [];
+        Piece[] pieces = [.. r["equipped"]?.AsArray().Select(i => new Piece(
+            i!["slot"]!.GetValue<string>(), i["name"]!.GetValue<string>(), i["rarity"]?.GetValue<string>() ?? "",
+            [.. L(i, "enchantMods"), .. L(i, "implicitMods"), .. L(i, "runeMods").Where(l => !l.StartsWith("Bonded")), .. L(i, "explicitMods")])) ?? []];
+        // Le jeu baisse le niveau d'un pouvoir donné par une pièce quand les attributs manquent.
+        var niveaux = new Dictionary<string, int>();
+        foreach (var g in (await calculs.AppelerAsync("skills_get"))["groups"]?.AsArray() ?? [])
+            if (g?["grantedBy"]?["kind"]?.GetValue<string>() == "item" && g["gems"]?[0] is { } gemme) niveaux[gemme["name"]!.GetValue<string>()] = gemme["level"]!.GetValue<int>();
+        Reduits = [.. pieces.SelectMany(p => p.Lignes).Select(l => Pouvoir().Match(l)).Where(m => m.Success).Select(m => (Nom: m.Groups[2].Value, Prevu: int.Parse(m.Groups[1].Value)))
+            .Where(p => niveaux.TryGetValue(p.Nom, out int n) && n < p.Prevu).Select(p => (p.Nom, niveaux[p.Nom], p.Prevu)).Distinct()];
+        return pieces;
+    }
+
+    public (string Nom, int Niveau, int Prevu)[] Reduits { get; private set; } = [];
+
+    // Le texte copié dans le jeu (Ctrl+C sur un objet), essayé à chaque place possible.
+    public static bool EstObjet(string? t) => t is not null && t.TrimStart().StartsWith("Item Class:", StringComparison.Ordinal);
+
+    public async Task<Comparaison?> ComparerAsync(string texte)
+    {
+        string classe = ClasseObjet().Match(texte).Groups[1].Value.Trim();
+        string[] places = classe switch
+        {
+            "Rings" => ["Ring 1", "Ring 2"], "Amulets" => ["Amulet"], "Belts" => ["Belt"], "Helmets" => ["Helmet"], "Body Armours" => ["Body Armour"], "Gloves" => ["Gloves"], "Boots" => ["Boots"],
+            "Jewels" => ["Socket #1"], "Charms" => ["Charm 1", "Charm 2"], "Shields" or "Foci" or "Quivers" or "Bucklers" => ["Weapon 2"],
+            _ when classe.EndsWith("Swords") || classe.EndsWith("Axes") || classe.EndsWith("Maces") || classe is "Daggers" or "Claws" or "Spears" or "Flails" or "Quarterstaves" or "Bows" or "Crossbows" or "Staves" or "Wands" or "Sceptres" => ["Weapon 1", "Weapon 2"],
+            _ => [],
+        };
+        if (places.Length == 0) return null;
+        await ReperesAsync();
+        var essais = new List<Comparaison>();
+        ErreurCalcul? refus = null;
+        foreach (var place in places)
+            // L'onction de l'amulette actuelle est reprise (elle se refait) ; les runes, non.
+            try { essais.Add(await EssayerAsync(place, texte, place == "Amulet")); }
+            catch (ErreurCalcul e) { refus = e; }
+        return essais.Count > 0 ? essais.MaxBy(e => e.Note) : throw refus!;
+    }
+
+    // Un objet à une place précise, sans rien changer au build.
+    public async Task<Comparaison> EssayerAsync(string place, string texte, bool reprendre)
+    {
+        var demande = new JsonObject
+        {
+            ["equip"] = new JsonObject { ["slot"] = place, ["text"] = texte, ["copyAugments"] = reprendre },
+            ["fields"] = new JsonArray([.. Essayes.Select(c => (JsonNode)c)]),
+        };
+        if (reperes.Count > 0) demande["config"] = Combat;
+        var r = await calculs.AppelerAsync("simulate", demande);
+        var v = r["values"];
+        double D(string cle, string quand) => quand == "before" && reperes.TryGetValue(cle, out var fixe) ? fixe : v?[cle]?[quand] is JsonValue j && j.TryGetValue<double>(out var d) ? d : 0;
+        return new(r["simulated"]?["equip"]?["name"]?.GetValue<string>() ?? "", place, r["simulated"]?["equip"]?["replaced"]?["name"]?.GetValue<string>() ?? "place vide",
+            Ecarts(c => D(c, "before"), c => D(c, "after")), [.. r["unmetRequirements"]?.AsArray().Select(m => Manque(m!.GetValue<string>())) ?? []]) { Valeurs = Essayes.ToDictionary(c => c, c => (D(c, "before"), D(c, "after"))) };
+    }
+
+    private static string Manque(string anglais) =>
+        Exigence().Match(anglais) is { Success: true } m ? $"Il vous manquerait de la {m.Groups[1].Value} pour {m.Groups[2].Value.Split(',')[0]}" : anglais;
+
+    // Ce qui saute aux yeux dans les chiffres, du plus au moins gênant.
+    public (string Texte, bool Alerte)[] Conseils()
+    {
+        if (!Connu) return [];
+        var l = new List<(string, bool)>();
+        foreach (var e in new[] { "Fire", "Cold", "Lightning" })
+            if (V($"Missing{e}Resist") is > 0 and var manque) l.Add(($"{e} Resistance à {V(e + "Resist"):0} % : il manque {manque:0} % pour atteindre {ResistMax(e):0}.", manque > 5));
+        l.AddRange(Reduits.Select(r => ($"{r.Nom} marche au niveau {r.Niveau} au lieu de {r.Prevu} : il vous manque des attributs (Strength, Dexterity ou Intelligence).", true)));
+        if (V("ChaosResist") < 40) l.Add(($"Chaos Resistance à {V("ChaosResist"):0} % : à monter.", true));
+        var coups = new[] { ("Physical", "PhysicalMaximumHitTaken"), ("Fire", "FireMaximumHitTaken"), ("Cold", "ColdMaximumHitTaken"), ("Lightning", "LightningMaximumHitTaken"), ("Chaos", "ChaosMaximumHitTaken") }.Select(c => (Nom: c.Item1, Valeur: V(c.Item2))).Where(c => c.Valeur > 0).OrderBy(c => c.Valeur).ToArray();
+        if (coups.Length > 0) l.Add(($"Point faible : les gros coups {coups[0].Nom}. Un seul de {coups[0].Valeur:#,0} vous tue.", coups[0].Valeur < 1.3 * V("Life")));
+        if (V("ManaCost") > 0)
+        {
+            int fois = (int)(V("Mana") / V("ManaCost"));
+            l.Add(($"Réserve de mana : {fois} {Competence} avant d'être à sec, sans compter le Leech.", fois < 3));
+        }
+        foreach (var e in new[] { "Fire", "Cold", "Lightning" })
+            if (V(e + "ResistTotal") - ResistMax(e) >= 15) l.Add(($"{e} : {V(e + "ResistTotal") - ResistMax(e):0} % en trop, de la marge pour changer une pièce.", false));
+        return [.. l];
+    }
+
+    [GeneratedRegex(@"^Grants Skill: Level (\d+) (.+)$")] private static partial Regex Pouvoir();
+    [GeneratedRegex(@"Item Class:\s*(.+)")] private static partial Regex ClasseObjet();
+    [GeneratedRegex(@"meet the (\w+) requirement of (.+)")] private static partial Regex Exigence();
+}

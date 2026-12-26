@@ -1,0 +1,65 @@
+<p align="center"><img src="docs/banniere.png" alt="PoE2 Compagnon : les prix et les bons choix, affichés dans votre jeu"></p>
+
+<p align="center"><b>Combien ça vaut ? Je prends quoi au Rituel ? Quel point d'Atlas ensuite ?</b><br>La réponse s'affiche directement dans Path of Exile 2, en français.</p>
+
+## Télécharger
+
+1. À droite de cette page, ouvrez **Releases** et prenez **PoE2-Compagnon.zip**.
+2. Clic droit, « Extraire tout », puis lancez **PoE2 Compagnon.exe**.
+3. Dans le jeu : langue anglaise, affichage « Windowed Fullscreen ».
+
+Sans compte, sans mot de passe, rien à installer. Windows prévient que le programme n'est pas signé : le code est ici, vous pouvez le lire ou le construire vous-même.
+
+## Survolez, vous savez ce que ça vaut
+
+![Le prix d'un Omen et d'un unique au survol](docs/survol.png)
+
+Uniques, monnaies, Omens, runes, tablettes : le prix du jour, et s'il monte ou s'il chute.
+
+## Votre Atlas, point par point
+
+![Les prochains points numérotés sur l'arbre d'Atlas, qui suivent le défilement](docs/atlas.gif)
+
+Les prochains points sont numérotés sur l'arbre du jeu. L'outil voit ceux que vous avez déjà, sur les 7 arbres : principal, Abyss, Breach, Ritual, Delirium, Expedition et Temple.
+
+## Au Rituel, plus d'hésitation
+
+![Le prix de chaque objet dans la fenêtre du Rituel](docs/rituel.png)
+
+Le prix de chaque objet, quoi prendre avec votre Tribute, et les Omens grisés à vérifier avant un reroll.
+
+## Et aussi
+
+- **Coffre et inventaire :** la valeur totale de l'onglet ouvert.
+- **Waystones :** les lignes dangereuses, surtout pour un personnage de mêlée.
+- **Sessions :** vos maps, leur durée, vos morts.
+- **Filtre :** un filtre d'objets aux prix du jour, à partir de votre filtre NeverSink.
+- **Bourse :** tous les prix, et leur variation sur 7 jours.
+
+![La page Bourse](docs/bourse.png)
+
+Dans le jeu, le Rituel, l'Atlas et le coffre ont chacun leur petit bouton allumé/éteint.
+
+## Est-ce sûr ?
+
+Le Compagnon regarde l'image du jeu, l'objet que vous copiez avec Ctrl+C, et le journal du jeu (changements de zone et morts seulement, jamais les messages). Il demande les prix à [poe.ninja](https://poe.ninja). Il ne clique pas, n'appuie sur aucune touche, ne lit pas la mémoire du jeu et n'envoie rien à personne.
+
+C'est un outil de joueur gratuit, sans lien avec Grinding Gear Games, qui n'approuve aucun outil externe : vous l'utilisez à vos risques.
+
+## Limites
+
+Les prix sont indicatifs. Les objets rares et magiques n'ont pas de prix. Mis au point en 2560 × 1440 ; les autres écrans 16:9 sont adaptés, mais moins testés.
+
+## Pour les curieux
+
+Construire soi-même, avec le SDK .NET 10, Git Bash et Python :
+
+```
+bash construire.sh sortie PoE2-Compagnon.zip
+```
+
+L'ordre des points d'Atlas est dans [ordre_atlas.py](ordre_atlas.py) : il se change en une ligne. Il a été choisi après comparaison de plusieurs guides, dont [Metabot](https://metabot.gg/en/path-of-exile-2/guides/atlas-guide), [Raiddex](https://raiddex.com/en/path-of-exile-2/guides/atlas-passive-tree), [Xboosty](https://xboosty.com/blog/path-of-exile-2/poe-2-atlas-tree-guide-node-order-and-first-maps-in-1-0-134), [Guides-factory](https://guides-factory.com/guides/poe2-abyss-farming-guide) et [Poe2fun](https://poe2fun.com/guides/breach-atlas-passives-guide).
+
+## Licence
+
+Code sous [licence MIT](LICENSE). La lecture d'image est reprise de [poe2pricer](https://github.com/saxe78/poe2pricer) (saxe78) et de [poe2-ritual-checker](https://github.com/Dev-Jahn/poe2-ritual-checker) (Dev-Jahn), licence MIT : voir [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Les images, noms et textes du jeu appartiennent à Grinding Gear Games.

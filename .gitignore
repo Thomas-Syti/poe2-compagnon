@@ -1,0 +1,19 @@
+bin/
+obj/
+sortie/
+*.zip
+# Jamais dans le projet : réglages et données d'un joueur, moteur de calcul avec sa connexion.
+moteur/
+Settings.xml
+reglages.json
+fortune.json
+butins.json
+bilan-jour.json
+progression.json
+atlas-pris.json
+journal.txt
+moteur.log
+en-cours
+icones/
+prix/
+*.lnk
