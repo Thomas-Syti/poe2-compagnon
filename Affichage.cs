@@ -12,12 +12,13 @@ public sealed class Dessin : FrameworkElement
 {
     public readonly SortedDictionary<string, Action<DrawingContext>> Calques = [];
     public double Echelle = 1;
+    public Func<string, bool> Permis = _ => true; // un affichage éteint disparaît aussitôt, avant même que son module le retire
 
     protected override void OnRender(DrawingContext dc)
     {
         dc.PushTransform(new ScaleTransform(Echelle, Echelle));
-        foreach (var calque in Calques.Values)
-            calque(dc);
+        foreach (var (cle, calque) in Calques)
+            if (Permis(cle)) calque(dc);
         dc.Pop();
     }
 }
@@ -69,7 +70,22 @@ public sealed class Affichage : Window
         };
     }
 
+    public Func<string, bool> Permis { set => dessin.Permis = value; }
+    public Func<string, bool> BoutonPermis { private get; set; } = _ => true; // par module
+
+    // Les réglages ont changé : montrer ou cacher tout de suite ce qui est déjà dessiné.
+    public void Actualiser() => Dispatcher.Invoke(() =>
+    {
+        dessin.InvalidateVisual();
+        lock (boutons) foreach (var (cle, (b, etat)) in boutons)
+        {
+            bool oui = etat != "" && BoutonPermis(cle);
+            if (oui && !b.IsVisible) b.Presenter(); else if (!oui && b.IsVisible) b.Hide();
+        }
+    });
+
     public IEnumerable<string> Cles => dessin.Calques.Keys;
+    public IEnumerable<string> Vus => dessin.Calques.Keys.Where(c => dessin.Permis(c));
     // Pour les essais : redessine tout de suite, comme Windows peut le demander à tout moment.
     public void Redessiner() { dessin.InvalidateVisual(); dessin.UpdateLayout(); UpdateLayout(); }
 
@@ -97,7 +113,7 @@ public sealed class Affichage : Window
         using (var dc = d.RenderOpen())
         {
             dc.DrawImage(fond, new Rect(0, 0, vue.Image.Width, vue.Image.Height));
-            foreach (var calque in dessin.Calques.Values) calque(dc);
+            foreach (var (cle, calque) in dessin.Calques) if (dessin.Permis(cle)) calque(dc);
         }
         var rendu = new System.Windows.Media.Imaging.RenderTargetBitmap(vue.Image.Width, vue.Image.Height, 96, 96, PixelFormats.Pbgra32);
         rendu.Render(d);
@@ -116,7 +132,7 @@ public sealed class Affichage : Window
         {
             BoutonJeu b;
             lock (boutons) { b = boutons.TryGetValue(cle, out var x) ? x.Bouton : new(); boutons[cle] = (b, etat); }
-            b.Poser(ecran, nom, allume, quand);
+            b.Poser(ecran, nom, allume, quand, BoutonPermis(cle));
         });
     }
 

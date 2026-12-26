@@ -9,7 +9,7 @@
     <UseWindowsForms>true</UseWindowsForms><ApplicationIcon>compagnon.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
-    <Version>2.2.0</Version>
+    <Version>2.4.0</Version>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier><SelfContained>false</SelfContained>
     <SatelliteResourceLanguages>fr</SatelliteResourceLanguages>
   </PropertyGroup>
@@ -19,6 +19,7 @@
     <PackageReference Include="OpenCvSharp4" Version="4.11.0.20250507" />
     <PackageReference Include="OpenCvSharp4.runtime.win" Version="4.11.0.20250507" />
     <EmbeddedResource Include="lignes/waystones.json" LogicalName="Waystones.mods.json" />
+    <EmbeddedResource Include="lignes/site.json" LogicalName="Site.lignes.json" />
     <EmbeddedResource Include="lignes/equipement.json" LogicalName="Equipement.lignes.json" />
     <EmbeddedResource Include="lignes/tablettes.json" LogicalName="Tablets.mods.json" />
     <None Include="moteur/hote.lua" CopyToOutputDirectory="PreserveNewest" Condition="Exists('moteur/hote.lua')" />

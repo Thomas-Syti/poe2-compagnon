@@ -211,6 +211,36 @@ public sealed partial class Personnage(Calculs calculs)
             Ecarts(c => D(c, "before"), c => D(c, "after")), [.. r["unmetRequirements"]?.AsArray().Select(m => Manque(m!.GetValue<string>(), a => D("Req" + a, "after") - D(a, "after"))) ?? []]) { Valeurs = Essayes.ToDictionary(c => c, c => (D(c, "before"), D(c, "after"))) };
     }
 
+    // Plusieurs pièces ensemble : posées pour de bon dans le moteur, mesurées, puis le build est rouvert tel
+    // qu'il était sur le disque. Rien n'est enregistré.
+    public Task<Dictionary<string, (double Avant, double Apres)>[]> EssayerEnsembleAsync(IReadOnlyList<(string Place, string Texte)[]> ensembles) => calculs.SeulAsync(async () =>
+    {
+        var etat = (await calculs.AppelerAsync("app_status"))["build"];
+        string fichier = etat?["file"]?.GetValue<string>() ?? throw new ErreurCalcul("Le build n'a pas de fichier : enregistrez-le d'abord.");
+        if (etat["unsaved"]?.GetValue<bool>() == true) await calculs.AppelerAsync("build_save");
+        async Task<Dictionary<string, double>> Mesurer()
+        {
+            var d = new JsonObject { ["fields"] = new JsonArray([.. Essayes.Concat(["SpiritUnreserved", "FireMaximumHitTaken", "ColdMaximumHitTaken", "LightningMaximumHitTaken", "ChaosMaximumHitTaken"]).Select(c => (JsonNode)c)]) };
+            if (Combat.Count > 0) d["config"] = Combat;
+            return (await SimulerAsync(calculs, d))["values"]!.AsObject().Where(x => x.Value?["after"] is JsonValue j && j.TryGetValue<double>(out _)).ToDictionary(x => x.Key, x => x.Value!["after"]!.GetValue<double>());
+        }
+        Task Rouvrir() => calculs.AppelerAsync("build_open", new() { ["path"] = fichier, ["discard_unsaved"] = true });
+        var avant = await Mesurer();
+        var l = new List<Dictionary<string, (double Avant, double Apres)>>();
+        try
+        {
+            foreach (var e in ensembles)
+            {
+                await calculs.AppelerAsync("items_set", new() { ["changes"] = new JsonArray([.. e.Select(p => (JsonNode)new JsonObject { ["action"] = "equip", ["slot"] = p.Place, ["text"] = p.Texte, ["copyAugments"] = p.Place == "Amulet" })]) });
+                var apres = await Mesurer();
+                l.Add(avant.Keys.Union(apres.Keys).ToDictionary(k => k, k => (avant.GetValueOrDefault(k), apres.GetValueOrDefault(k))));
+                await Rouvrir();
+            }
+        }
+        catch { await Rouvrir(); throw; }
+        return l.ToArray();
+    });
+
     private static string Manque(string anglais, Func<string, double> ecart) =>
         Exigence().Match(anglais) is { Success: true } m ? $"Il vous manquerait {(ecart(m.Groups[1].Value[..3]) is >= 1 and var n ? $"{Math.Ceiling(n):0} de" : "de la")} {m.Groups[1].Value} pour {m.Groups[2].Value.Split(',')[0]}" : anglais;
 

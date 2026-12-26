@@ -5,7 +5,10 @@ using System.Text.RegularExpressions;
 namespace Compagnon;
 
 // Une annonce, essayée sur le personnage telle quelle, puis avec les runes de la pièce actuelle.
-public sealed record Offre(string Nom, string Rarete, string[] Lignes, string Prix, double Exalts, string Vendeur, string Age, string? Lien, int Niveau, Comparaison Essai, Comparaison? AvecRunes, double Rarity, double RarityActuelle, double Note, string[] Perdus);
+public sealed record Offre(string Nom, string Rarete, string[] Lignes, string Prix, double Exalts, string Vendeur, string Age, string? Lien, int Niveau, Comparaison Essai, Comparaison? AvecRunes, double Rarity, double RarityActuelle, double Note, string[] Perdus)
+{
+    public string Texte { get; init; } = ""; // l'objet entier, pour l'essayer avec d'autres
+}
 
 // Cherche sur le site de vente (achat immédiat seulement) et essaie chaque annonce sur le
 // personnage. N'achète rien et n'écrit à personne.
@@ -23,12 +26,13 @@ public sealed partial class Achats(Calculs calculs, Personnage perso)
 
     public string? Lien { get; private set; }
     public int Essayees { get; private set; }
+    public Offre[] Mesurees { get; private set; } = []; // toutes celles de la dernière recherche, même les moins bonnes
 
     // Le type de pièce de cette place : celui de l'arme portée pour les armes.
     public static TypeStuff TypePour(string place, Personnage.Piece? actuelle) => !place.StartsWith("Weapon") ? Stuff.Type(Genre(place))
         : Stuff.Types.FirstOrDefault(t => t.Site == Arme(actuelle?.Base is { Length: > 0 } b ? b : actuelle?.Nom.Split(", ").Last() ?? "")) ?? throw new ErreurCalcul("Type d'arme non reconnu : équipez une arme à cette place, puis mettez le personnage à jour.");
 
-    public Task<Besoins> BesoinsAsync(string place, Personnage.Piece? actuelle, Action<string> etat) => Besoins.CalculerAsync(calculs, perso, place, TypePour(place, actuelle), actuelle, etat);
+    public Task<Besoins> BesoinsAsync(string place, Personnage.Piece? actuelle, string priorite, Action<string> etat) => Besoins.CalculerAsync(calculs, perso, place, TypePour(place, actuelle), actuelle, priorite, etat);
 
     public async Task<Offre[]> ChercherAsync(string place, double budget, Besoins besoins, string priorite, Personnage.Piece? actuelle, Action<string> etat, bool bref = false)
     {
@@ -57,7 +61,7 @@ public sealed partial class Achats(Calculs calculs, Personnage perso)
         // Les armes au plus gros DPS n'ont pas toujours les meilleures lignes, et l'inverse.
         if (besoins.Arme && besoins.Attaque) await Regarder(max, "les plus gros DPS", tri: "pdps");
         // Les lignes ne disent rien de l'armure de la pièce elle-même : une recherche où elle est haute.
-        if (!bref && besoins.Defense is { } d) await Regarder(max, $"avec {d.Mini:0} {d.Nom} et plus", true);
+        if (!bref && !besoins.DefenseExigee && besoins.Defense is { } d) await Regarder(max, $"avec {d.Mini:0} {d.Nom} et plus", true);
         // Liste pleine : le bas de l'échelle est resté caché, et les bonnes affaires avec.
         if (!bref && vues >= 50 && max >= 6) await Regarder(max / 6, "les moins chères");
         Essayees = annonces.Count;
@@ -85,11 +89,12 @@ public sealed partial class Achats(Calculs calculs, Personnage perso)
             var p = a["price"];
             offres.Add(new($"{lignes.ElementAtOrDefault(1)}, {lignes.ElementAtOrDefault(2)}", lignes[0].Replace("Rarity:", "").Trim(), mods,
                 $"{p?["amount"]?.GetValue<double>():0.##} {p?["currency"]?.GetValue<string>()}", a["exalted"]?.GetValue<double>() ?? 0, a["seller"]?.GetValue<string>() ?? "?", Site.Duree(a["age"]?.GetValue<string>() ?? ""), Site.Annonce(ligue, lignes.ElementAtOrDefault(lignes[0].EndsWith("MAGIC") || lignes[0].EndsWith("NORMAL") ? 1 : 2) ?? "", a["seller"]?.GetValue<string>() ?? "", p?["amount"]?.GetValue<double>() ?? 0, p?["currency"]?.GetValue<string>() ?? "", lignes[0].EndsWith("UNIQUE") ? lignes.ElementAtOrDefault(1) : null),
-                lignes.FirstOrDefault(l => l.StartsWith("LevelReq:")) is { } n && int.TryParse(n[9..], out int niveau) ? niveau : 0, c, runes, rarity, avant, Noter(runes ?? c, rarity - avant, priorite) - (Perd(actuelle, mods, "Mana Leech") ? 8 : 0) - (Perd(actuelle, mods, "Movement Speed") ? 15 : 0), [.. Importantes.Where(i => (actuelle?.Lignes ?? []).Any(l => i.Motif.IsMatch(l)) && !mods.Any(l => i.Motif.IsMatch(l))).Select(i => i.Nom)]));
+                lignes.FirstOrDefault(l => l.StartsWith("LevelReq:")) is { } n && int.TryParse(n[9..], out int niveau) ? niveau : 0, c, runes, rarity, avant, Noter(runes ?? c, rarity - avant, priorite) - (Perd(actuelle, mods, "Mana Leech") ? 8 : 0) - (Perd(actuelle, mods, "Movement Speed") ? 15 : 0), [.. Importantes.Where(i => (actuelle?.Lignes ?? []).Any(l => i.Motif.IsMatch(l)) && !mods.Any(l => i.Motif.IsMatch(l))).Select(i => i.Nom)]) { Texte = texte });
         }
         // Le site convertit les prix à sa façon : on revérifie le budget. D'un même unique, on garde
         // le meilleur et le plus avantageux.
         var bons = offres.Where(o => o.Exalts <= budget * 1.02).ToArray();
+        Mesurees = bons;
         return [.. bons.GroupBy(o => o.Rarete == "UNIQUE" ? o.Nom : o.Nom + o.Vendeur).SelectMany(g => new[] { g.MaxBy(o => o.Note)!, g.MaxBy(Avantage)! }.Distinct()).OrderByDescending(o => o.Note).Take(30)];
     }
 
@@ -97,17 +102,25 @@ public sealed partial class Achats(Calculs calculs, Personnage perso)
     // devant une pièce qui ne monte qu'un chiffre. Une perte compte double.
     // Toutes les pièces, l'une après l'autre : pour chacune, la plus avantageuse et la meilleure ; s'il
     // n'y a pas mieux, le compromis le plus proche. Rend null quand le site n'a pas répondu.
-    public async Task InvestirAsync(double budget, string priorite, IReadOnlyList<Personnage.Piece> pieces, Action<string> etat, Action<string, Offre[]?> trouve, CancellationToken arret)
+    public async Task InvestirAsync(double budget, string priorite, IReadOnlyList<Personnage.Piece> pieces, Action<string> etat, Action<string, Offre[]?> trouve, CancellationToken arret, IReadOnlyList<string>? places = null, Func<string, Besoins, Besoins>? regler = null, Action<string, Offre[]>? candidats = null)
     {
-        for (int n = 0; n < Places.Length && !arret.IsCancellationRequested; n++)
+        places ??= Places;
+        for (int n = 0; n < places.Count && !arret.IsCancellationRequested; n++)
         {
-            string place = Places[n];
+            string place = places[n];
             var piece = pieces.FirstOrDefault(p => p.Place == place);
-            void Dire(string t) => etat($"{place} ({n + 1} sur {Places.Length}) : {char.ToLower(t[0]) + t[1..]}");
+            void Dire(string t) => etat($"{place} ({n + 1} sur {places.Count}) : {char.ToLower(t[0]) + t[1..]}");
             var tout = new List<Offre>();
             bool repondu = false;
                 for (int essai = 0; essai < 3 && !arret.IsCancellationRequested; essai++)
-                    try { tout.AddRange(await ChercherAsync(place, budget, await BesoinsAsync(place, piece, Dire), priorite, piece, Dire, true)); repondu = true; break; }
+                    try
+                    {
+                        var b = await BesoinsAsync(place, piece, priorite, Dire);
+                        tout.AddRange(await ChercherAsync(place, budget, regler?.Invoke(place, b) ?? b, priorite, piece, Dire, true));
+                        candidats?.Invoke(place, Mesurees);
+                        repondu = true;
+                        break;
+                    }
                     catch (ErreurCalcul e)
                     {
                         Journal.Noter($"investir, {place} : {e.Message}");
@@ -129,11 +142,13 @@ public sealed partial class Achats(Calculs calculs, Personnage perso)
     // Le gain rapporté au prix, sans écraser les objets chers.
     public static double Avantage(Offre o) => o.Essai.Manques.Length > 0 || o.Note <= 0 ? 0 : o.Note / Math.Log(o.Exalts + 20);
 
+    public static (double Degats, double Solidite) Priorites(string p) => p switch { "Dégâts" => (1.6, 0.5), "Solidité" => (0.5, 1.6), _ => (1.0, 1.0) };
+
     private static double Noter(Comparaison c, double rarity, string priorite)
     {
         double P(string cle) => c.Changements.FirstOrDefault(x => x.Quoi.Cle == cle)?.Pourcent is { } v ? v < 0 ? 2 * v : v : 0;
         double E(string cle) => c.Changements.FirstOrDefault(x => x.Quoi.Cle == cle)?.Ecart ?? 0;
-        var (d, s) = priorite switch { "Dégâts" => (1.6, 0.5), "Solidité" => (0.5, 1.6), _ => (1.0, 1.0) };
+        var (d, s) = Priorites(priorite);
         return d * P("TotalDPS") + s * (P("TotalEHP") + 0.5 * P("PhysicalMaximumHitTaken")) + 0.6 * P("Life") + 0.15 * P("Mana") + 0.25 * E("ChaosResist") + 0.35 * rarity - 40 * c.Manques.Length;
     }
 

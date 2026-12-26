@@ -32,6 +32,8 @@ public static class Program
         if (args is ["--test-recherche", var rechercheOu]) return EssaiRecherche(rechercheOu);
         if (args is ["--test-import", var importOu, .. var codes]) return EssaiImport(importOu, codes);
         if (args is ["--test-pages", var pagesOu]) return EssaiPages(pagesOu);
+        if (args is ["--test-marche", var marcheOu, .. var marcheVues]) return EssaiMarche(marcheOu, marcheVues);
+        if (args is ["--test-raccourcis", var raccourcisOu, .. var fonds]) return EssaiRaccourcis(raccourcisOu, fonds);
         if (args is ["--test-moteur", var bilan]) return EssaiMoteur(bilan);
         if (args is ["--test-calculs", var racine, .. var objets]) return EssaiCalculs(racine, objets);
         if (args is ["--test", var sortie, .. var images]) return Essai(sortie, images);
@@ -254,7 +256,7 @@ public static class Program
         Session.Lire();
         t.GetAwaiter().GetResult();
         File.WriteAllLines(sortie + ".txt", f.EssaiPagesSite());
-        foreach (var p in new[] { "Accueil", "Sessions", "Atlas", "Achats", "Bourse", "Filtre", "Modules", "Réglages" })
+        foreach (var p in new[] { "Accueil", "Sessions", "Atlas", "Achats", "Bourse", "Filtre", "Raccourcis", "Modules", "Réglages" })
         {
             f.Aller(p);
             Rendre((FrameworkElement)f.Content, 1180, p == "Achats" ? 1500 : 900, null, $"{sortie}-{p}.png");
@@ -268,6 +270,186 @@ public static class Program
         }
         return 0;
     }
+
+    // Raccourcis, interrupteurs et menu en jeu. fonds : une image du jeu, pour voir les modules s'arrêter et reprendre.
+    private static int EssaiRaccourcis(string sortie, string[] fonds)
+    {
+        var l = new List<string>();
+        int rates = 0;
+        void Voir(string quoi, bool bon) { l.Add((bon ? "bon   " : "RATÉ  ") + quoi); if (!bon) rates++; }
+
+        // Écriture et lecture : toutes les touches, avec tous les modificateurs.
+        int essayees = 0, perdues = 0;
+        foreach (System.Windows.Input.Key k in Enum.GetValues<System.Windows.Input.Key>().Distinct())
+            for (int m = 0; m < 8; m++)
+                if (Combinaison.Depuis(k, (System.Windows.Input.ModifierKeys)m) is { } c && c.Refus() is null) { essayees++; if (Combinaison.Lire(c.Ecrire()) != c || c.Nom.Length == 0) { perdues++; l.Add("   perdue : " + c.Ecrire()); } }
+        Voir($"{essayees} combinaisons écrites puis relues, {perdues} perdues", essayees > 300 && perdues == 0);
+        Combinaison C(string t) => Combinaison.Lire(t) ?? throw new InvalidOperationException(t);
+        Voir("« Ctrl+Alt+S » lu", C("Ctrl+Alt+S") == new Combinaison(true, true, false, 'S') && C("Ctrl+Alt+S").Modificateurs == 0x4003);
+        foreach (var t in new[] { "S", "7", "Espace", "Haut", "Pave5", "Ctrl+C", "Ctrl+V", "Alt+F4", "Ctrl+Ctrl+S", "Truc+S", "Ctrl+", "", "Ctrl+Bidule" }) Voir($"« {t} » refusé", Combinaison.Lire(t) is null);
+        foreach (var t in new[] { "F5", "Maj+F2", "Alt+7", "Ctrl+PavePlus", "Maj+B", "Ctrl+xBA" }) Voir($"« {t} » accepté ({C(t).Nom}){(C(t).Avertissement() is { } av ? " : " + av : "")}", true);
+        Voir("avertissement pour F5 et Maj+B, pas pour Alt+7", C("F5").Avertissement() is not null && C("Maj+B").Avertissement() is not null && C("Alt+7").Avertissement() is null);
+        Voir("Ctrl, Alt ou Maj tout seuls : on attend la suite", Combinaison.Depuis(System.Windows.Input.Key.LeftCtrl, System.Windows.Input.ModifierKeys.Control) is null);
+
+        // Un ancien reglages.json, sans rien de nouveau dedans : repris tel quel.
+        var fichier = Path.Combine(AppContext.BaseDirectory, "reglages.json");
+        File.WriteAllText(fichier, """{ "uniqueDes": 14, "modulesEteints": ["uniques"], "masques": ["rituel"], "prixSurCases": false, "talentsEnJeu": false, "notes": "garde" }""");
+        var f = new Fenetre();
+        var r = f.EssaiReglages;
+        Voir("ancien fichier : choix repris", r.Notes == "garde" && !r.Allume("uniques") && !r.Allume("rituel") && !r.Allume("cases") && !r.Allume("talents") && r.Allume("atlas") && r.Allume("waystones") && r.BoutonsEnJeu && !r.ToutMasque && r.Touches.Count == 0);
+        var avant = f.EssaiAffiches.ToDictionary(a => a.Cle, a => r.Allume(a.Cle));
+        l.Add("   affichages : " + string.Join(", ", f.EssaiAffiches.Select(a => a.Cle + "=" + a.Nom)));
+        Voir("chaque module a sa ligne", Moteur.Creer(new Services(new Affichage(), null!, () => r)).All(m => f.EssaiAffiches.Any(a => a.Cle == m.Cle && a.Nom != m.Nom)));
+
+        // Chaque interrupteur, dans les deux sens, sans toucher aux autres ; et ce que le fichier en garde.
+        foreach (var a in f.EssaiAffiches)
+        {
+            f.EssaiCommande(a.Cle);
+            bool un = f.EssaiReglages.Allume(a.Cle) != avant[a.Cle] && f.EssaiAffiches.Where(x => x != a).All(x => f.EssaiReglages.Allume(x.Cle) == avant[x.Cle]) && Reglages.Lire().Allume(a.Cle) != avant[a.Cle];
+            f.EssaiCommande(a.Cle);
+            Voir($"{a.Cle} : bascule puis revient", un && f.EssaiAffiches.All(x => f.EssaiReglages.Allume(x.Cle) == avant[x.Cle]));
+        }
+        // Un petit bouton cliqué dans le jeu passe par Basculer : la page et le menu voient pareil.
+        f.EssaiReglages = f.EssaiReglages.Basculer("atlas");
+        Voir("petit bouton de l'Atlas : éteint partout, et son bouton reste", !f.EssaiReglages.Allume("atlas") && f.EssaiReglages.Tourne("atlas") && !f.EssaiReglages.Visible("atlas"));
+        f.EssaiCommande("boutons");
+        Voir("sans petits boutons, un affichage éteint ne regarde plus l'écran", !f.EssaiReglages.Tourne("atlas") && !f.EssaiReglages.Tourne("uniques") && f.EssaiReglages.Tourne("waystones"));
+        f.EssaiCommande("boutons");
+        f.EssaiCommande("atlas");
+        f.EssaiReglages = f.EssaiReglages.Avec("rituel", false);
+        f.EssaiCommande("rituel");
+        Voir("rallumé même s'il était éteint des deux façons", f.EssaiReglages.Allume("rituel"));
+        f.EssaiCommande("rituel");
+
+        // Tout masquer, puis réafficher.
+        string texte = File.ReadAllText(fichier);
+        f.EssaiCommande("tout");
+        Voir("tout masqué : rien ne se voit, rien ne regarde l'écran", f.EssaiAffiches.All(a => !f.EssaiReglages.Visible(a.Cle) && !f.EssaiReglages.Tourne(a.Cle)));
+        Voir("masqué n'est pas enregistré : au lancement suivant, tout revient", !Reglages.Lire().ToutMasque && File.ReadAllText(fichier) == texte);
+        f.Aller("Raccourcis");
+        Rendre((FrameworkElement)f.Content, 1180, 1500, null, sortie + "-masque.png");
+        f.EssaiCommande("tout");
+        Voir("réaffiché à l'identique", f.EssaiAffiches.All(a => f.EssaiReglages.Allume(a.Cle) == avant[a.Cle]) && File.ReadAllText(fichier) == texte);
+
+        // Les touches : Windows est remplacé par une liste, avec une combinaison déjà prise ailleurs.
+        var prises = new Dictionary<int, Combinaison>();
+        var ailleurs = new HashSet<Combinaison> { C("Ctrl+Alt+K"), C("Ctrl+Alt+F") };
+        var ecoute = new Ecoute((id, c) => !ailleurs.Contains(c) && !prises.ContainsValue(c) && prises.TryAdd(id, c), id => prises.Remove(id));
+        f.EssaiEcoute(ecoute);
+        Voir("rien de tenu tant que ni le jeu ni le Compagnon n'est devant", prises.Count == 0);
+        ecoute.Activer(true);
+        Voir($"touches d'origine tenues : {string.Join(", ", prises.Select(p => p.Value.Nom + "=" + ecoute.Commande(p.Key)))}", prises.Count == 5 && ecoute.Refusees.SetEquals(["fenetre"]));
+        void Dit(string cle, string? t, string attendu) { string d = f.EssaiTouche(cle, t is null ? null : C(t)); Voir($"{cle} <- {t ?? "aucune"} : {d}", d.Contains(attendu)); }
+        Dit("rituel", "Ctrl+Alt+K", "autre programme");
+        Dit("rituel", "Ctrl+Alt+R", "sert déjà");
+        Dit("rituel", "Alt+1", "Rituel");
+        Dit("atlas", "F6", "Attention");
+        Dit("relire", null, "plus de touche");
+        Voir("la touche enlevée n'est plus tenue", !prises.ContainsValue(C("Ctrl+Alt+R")) && prises.ContainsValue(C("Alt+1")));
+        Dit("atlas", "Ctrl+Alt+R", "Atlas");
+        Voir("gardées dans le fichier", Reglages.Lire().Touches is { Count: 3 } g && g["rituel"] == "Alt+1" && g["relire"] == "" && g["atlas"] == "Ctrl+Alt+R");
+        Voir("une seule commande par touche", prises.Values.Distinct().Count() == prises.Count);
+        Voir("la refuser ne change rien", f.EssaiTouche("menu", new(false, false, false, 'M')).Contains("tout seul") && Raccourcis.Effectives(f.EssaiReglages, Raccourcis.Actions)["menu"] == C("Ctrl+Alt+M"));
+        f.Aller("Raccourcis");
+        Rendre((FrameworkElement)f.Content, 1180, 1500, null, sortie + "-page.png");
+        f.Aller("Modules");
+        Rendre((FrameworkElement)f.Content, 1180, 1100, null, sortie + "-modules.png");
+        var menu = new MenuJeu();
+        f.EssaiMenu(menu);
+        Rendre((FrameworkElement)menu.Content, 330, 560, null, sortie + "-menu.png");
+        f.EssaiCommande("tout");
+        Rendre((FrameworkElement)menu.Content, 330, 560, null, sortie + "-menu-masque.png");
+        f.EssaiCommande("tout");
+        f.EssaiReglages = f.EssaiReglages with { Touches = [] };
+        Voir("touches d'origine remises", prises.Count == 5 && prises.ContainsValue(C("Ctrl+Alt+R")) && !prises.ContainsValue(C("Alt+1")));
+        ecoute.Activer(false);
+        Voir("toutes rendues en quittant le jeu", prises.Count == 0);
+
+        // La place du menu : retenue, et jamais hors du jeu.
+        var ecran = new Box(0, 0, 2560, 1440);
+        Voir("menu : place retenue, et ramené dans le jeu", MenuJeu.Placer(ecran, 1, [900, 300], 330, 500) == (900, 300) && MenuJeu.Placer(ecran, 1, [-1800, 5000], 330, 500) == (0, 940) && MenuJeu.Placer(ecran, 1, null, 330, 500) == (40, 200));
+
+        // Le vrai Windows, avec une combinaison que personne n'utilise.
+        using (var a = new System.Windows.Interop.HwndSource(0, 0, 0, 0, 0, "essai a", 0))
+        using (var b = new System.Windows.Interop.HwndSource(0, 0, 0, 0, 0, "essai b", 0))
+        {
+            var rare = C("Ctrl+Alt+Maj+F23");
+            var (e1, e2) = (Ecoute.Windows(a.Handle), Ecoute.Windows(b.Handle));
+            bool libre = e2.Libre(rare);
+            e1.Vouloir(new() { ["x"] = rare });
+            e1.Activer(true);
+            bool prise = !e2.Libre(rare);
+            e1.Activer(false);
+            Voir("Windows : libre, puis prise par une autre fenêtre, puis rendue", libre && prise && e2.Libre(rare));
+        }
+
+        // La vraie fenêtre du menu, hors de l'écran : jamais active, ni en s'ouvrant ni au clic.
+        nint devant = GetForegroundWindow();
+        menu.Ouvrir(new Box(-20000, -20000, 2560, 1440), 1, null);
+        nint h = new System.Windows.Interop.WindowInteropHelper(menu).Handle;
+        Voir($"menu ouvert ({menu.ActualWidth:0} x {menu.ActualHeight:0}) sans prendre la main, clic compris", GetForegroundWindow() == devant && !menu.IsActive && SendMessageW(h, 0x21, 0, 0) == 3);
+        menu.Close();
+
+        if (fonds.Length > 0) SuivreModules(fonds[0], sortie, Voir, l);
+        l.Add(rates == 0 ? "TOUT EST BON" : $"{rates} RATÉS");
+        File.WriteAllLines(sortie + ".txt", l);
+        return rates;
+    }
+
+    // Les vrais modules sur une image fixe du jeu : combien de temps pour disparaître, puis revenir, et combien de regards entre les deux.
+    private static void SuivreModules(string image, string sortie, Action<string, bool> voir, List<string> l)
+    {
+        var r = new Reglages();
+        var affichage = new Affichage();
+        affichage.Show();
+        var tarifs = new Prix(() => r, () => false, _ => { });
+        tarifs.Livre = Task.Run(async () => { using var ninja = new Poe2Pricer.Core.Market.NinjaClient(); return await ninja.PricesAsync(Poe2Pricer.Core.Market.NinjaClient.DefaultLeague(await ninja.LeaguesAsync())); }).GetAwaiter().GetResult();
+        using var moteur = new Moteur(new Services(affichage, tarifs, () => r));
+        affichage.Permis = c => r.Visible(c) && !moteur.Suspendu(c);
+        affichage.BoutonPermis = c => r.BoutonsEnJeu && r.Tourne(c) && !moteur.Suspendu(c);
+        int regards = 0;
+        moteur.Jeu.Faux = () => { Interlocked.Increment(ref regards); return GameCapture.Stored(Images.Lire(image), null) with { ScreenBounds = new Box(-30000, -30000, 2560, 1440) }; };
+        var fini = Task.Run(async () =>
+        {
+            async Task<int> Jusqua(Func<bool> c, int max = 9000) { var t = System.Diagnostics.Stopwatch.StartNew(); while (t.ElapsedMilliseconds < max) { if (await affichage.Dispatcher.InvokeAsync(c)) return (int)t.ElapsedMilliseconds; await Task.Delay(10); } return -1; }
+            Task Changer(Reglages n) { r = n; return affichage.Dispatcher.InvokeAsync(() => { affichage.Actualiser(); moteur.Reveiller(); }).Task; }
+            moteur.Demarrer();
+            int vu = await Jusqua(() => affichage.Vus.Any(), 20000);
+            string cle = await affichage.Dispatcher.InvokeAsync(() => affichage.Vus.FirstOrDefault() ?? "");
+            await Jusqua(() => affichage.BoutonMontre, 4000);
+            voir($"image du jeu : [{cle}] affiché après {vu} ms, petit bouton {affichage.Dispatcher.Invoke(() => affichage.BoutonMontre)}", vu >= 0);
+            if (vu < 0) return;
+            await Changer(r with { ToutMasque = true });
+            bool bouton = await affichage.Dispatcher.InvokeAsync(() => affichage.BoutonMontre);
+            int parti = await Jusqua(() => !affichage.Vus.Any());
+            await Task.Delay(7000); // un module peut finir le regard commencé : le premier charge ses images
+            int depart = regards;
+            await Task.Delay(2500);
+            voir($"tout masqué : petit bouton caché aussitôt, module arrêté en {parti} ms, puis {regards - depart} regard en 2,5 s", !bouton && parti >= 0 && regards == depart);
+            await Changer(r with { ToutMasque = false });
+            int retour = await Jusqua(() => affichage.Vus.Contains(cle));
+            int bout = await Jusqua(() => affichage.BoutonMontre);
+            voir($"réaffiché : revenu en {retour} ms, son petit bouton aussi ({bout} ms)", retour is >= 0 and < 1500 && bout >= 0);
+            await Changer(r.Allumer(cle, false) with { BoutonsEnJeu = false });
+            int eteint = await Jusqua(() => !affichage.Vus.Contains(cle) && !affichage.BoutonMontre);
+            await Changer(r.Allumer(cle, true) with { BoutonsEnJeu = true });
+            int rallume = await Jusqua(() => affichage.Vus.Contains(cle));
+            bout = await Jusqua(() => affichage.BoutonMontre);
+            voir($"[{cle}] seul : éteint en {eteint} ms, rallumé en {rallume} ms, petit bouton {bout} ms", eteint >= 0 && rallume is >= 0 and < 1500 && bout >= 0);
+            await Changer(r with { BoutonsEnJeu = false });
+            bool sans = await affichage.Dispatcher.InvokeAsync(() => !affichage.BoutonMontre && affichage.Vus.Contains(cle));
+            await Changer(r with { BoutonsEnJeu = true });
+            bout = await Jusqua(() => affichage.BoutonMontre);
+            voir($"petits boutons éteints : l'affichage reste ({sans}), puis bouton de retour en {bout} ms", sans && bout >= 0);
+        });
+        var boucle = new System.Windows.Threading.DispatcherFrame();
+        fini.ContinueWith(_ => boucle.Continue = false);
+        System.Windows.Threading.Dispatcher.PushFrame(boucle);
+        if (fini.Exception is { } e) voir(e.ToString(), false);
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern nint GetForegroundWindow();
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern nint SendMessageW(nint h, uint m, nint a, nint b);
 
     // Ouvre le moteur, mesure, puis le ferme.
     private static int EssaiMoteur(string bilan)
@@ -416,6 +598,77 @@ public static class Program
 
     // Les modules entiers, avec leur vraie fenêtre d'affichage placée hors de l'écran : regard, dessin
     // différé, suivi, fermeture. C'est ici qu'un dessin fait trop tard se verrait.
+    // Des images du jeu : les annonces du marché sont-elles bien lues, et essayées sur le personnage ?
+    private static int EssaiMarche(string sortie, string[] images)
+    {
+        var rapport = new List<string>();
+        // Des lignes d'objets, une par ligne du fichier : chacune, en capitales, doit revenir à l'identique.
+        if (images is [var lignes0] && lignes0.EndsWith(".txt"))
+        {
+            var toutes = File.ReadAllLines(lignes0);
+            int bon = 0, perdu = 0;
+            foreach (var x in toutes)
+            {
+                string? lu = LecteurMarche.Relire(x.ToUpperInvariant());
+                if (lu == x) bon++; else if (lu is null) { perdu++; rapport.Add("non lue : " + x); } else rapport.Add($"FAUX : {x} -> {lu}");
+            }
+            rapport.Insert(0, $"{toutes.Length} lignes : {bon} justes, {perdu} non lues, {toutes.Length - bon - perdu} fausses ; lexique {Lexique.Lire().Modeles.Length} modèles, {Lexique.Lire().Bases.Length} bases");
+            File.WriteAllLines(sortie + ".txt", rapport);
+            return 0;
+        }
+        var affichage = new Affichage();
+        affichage.Show();
+        var calculs = new Calculs();
+        var perso = new Personnage(calculs);
+        var services = new Services(affichage, new Prix(() => new Reglages(), () => false, _ => { }), () => new Reglages(), perso);
+        int i = 0;
+        var jeu = new Jeu { Faux = () => GameCapture.Stored(Images.Lire(images[Volatile.Read(ref i)])) with { ScreenBounds = new Box(-30000, -30000, 2560, 1440) } };
+        var fini = Task.Run(async () =>
+        {
+            await perso.LireAsync();
+            var module = new ModuleMarche(services);
+            for (int k = 0; k < images.Length; k++)
+            {
+                Volatile.Write(ref i, k);
+                module.Demander();
+                await module.TourAsync(jeu);
+                bool affiche = await affichage.Dispatcher.InvokeAsync(() => affichage.Cles.Contains("marche"));
+                rapport.Add($"== {Path.GetFileName(images[k])} : {(module.Derniers.Length > 0 ? module.Derniers.Length + " annonces" : "rien")}, {module.Duree} ms, écart {module.Ecart(jeu.Image()!.Image):0.0}, affiché {affiche}");
+                foreach (var r in module.Derniers)
+                {
+                    var a = r.Annonce;
+                    rapport.Add($"[{a.Nom} | {a.Base} | {a.Type} | {a.Rarete}] niveau {a.Niveau} qualité {a.Qualite}{(a.Corrompu ? " corrompu" : "")} ; prix {a.Prix} ; vendeur {a.Vendeur} ; carte {a.Carte.Y}-{a.Carte.Bottom}");
+                    foreach (var l in a.Lignes) rapport.Add($"    {l.Repere} {(l.Rune ? "rune " : l.Fixe ? "base " : "")}{l.Texte ?? "NON LUE : " + l.Brut}");
+                    var (titre, _, lignes) = ModuleMarche.Presenter(r);
+                    rapport.Add($"    -> {titre} : {string.Join(" ; ", lignes.Select(l => l.Texte))}");
+                    if (r.Essai is { } c) rapport.Add("    " + string.Join(", ", new[] { "TotalDPS", "PhysicalMaximumHitTaken", "TotalEHP", "Life", "Armour", "Dex" }.Select(x => c.Valeurs.TryGetValue(x, out var v) ? $"{x} {v.Avant:0} -> {v.Apres:0} ({v.Apres - v.Avant:+0;-0;0})" : x + " ?")));
+                }
+                await affichage.Dispatcher.InvokeAsync(() =>
+                {
+                    affichage.Redessiner();
+                    using var vue = GameCapture.Stored(Images.Lire(images[k]));
+                    using var f = File.Create($"{sortie}-{k}.png");
+                    new PngBitmapEncoder { Frames = { BitmapFrame.Create(affichage.Photo(vue)) } }.Save(f);
+                });
+                // La liste change (l'image suivante) : l'affichage doit s'effacer tout seul.
+                if (module.Derniers.Length > 0 && k + 1 < images.Length)
+                {
+                    Volatile.Write(ref i, k + 1);
+                    await module.TourAsync(jeu);
+                    rapport.Add($"    écran suivant : {(await affichage.Dispatcher.InvokeAsync(() => affichage.Cles.Contains("marche")) ? "TOUJOURS AFFICHÉ" : "effacé")}");
+                }
+                module.Effacer();
+                module = new(services);
+            }
+        });
+        var boucle = new System.Windows.Threading.DispatcherFrame();
+        fini.ContinueWith(_ => boucle.Continue = false);
+        System.Windows.Threading.Dispatcher.PushFrame(boucle);
+        if (fini.Exception is { } e) rapport.Add(e.ToString());
+        File.WriteAllLines(sortie + ".txt", rapport);
+        return 0;
+    }
+
     private static int EssaiModules(string sortie, string[] images)
     {
         var rapport = new List<string>();

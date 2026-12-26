@@ -231,6 +231,14 @@ public static class Deco
     }
 
     // Choix en ligne : un seul allumé.
+    // Un interrupteur : la bille à droite, vert : allumé.
+    public static Border Pastille(bool oui)
+    {
+        var c = oui ? Trait.Vert : Trait.Gris;
+        return new() { Width = 40, Height = 21, CornerRadius = new(10.5), BorderThickness = new(1.5), BorderBrush = c, Background = Trait.B(0, 0, 0, 90), VerticalAlignment = VerticalAlignment.Center,
+            Child = new Border { Width = 14, Height = 14, CornerRadius = new(7), Margin = new(2, 0, 2, 0), Background = c, HorizontalAlignment = oui ? HorizontalAlignment.Right : HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center } };
+    }
+
     public static FrameworkElement Choix(string[] noms, string actuel, Action<string> change)
     {
         var w = new WrapPanel { Margin = new(0, 6, 0, 0) };

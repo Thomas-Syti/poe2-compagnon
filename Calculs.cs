@@ -75,6 +75,39 @@ public sealed class Calculs : IDisposable
     // Le moteur ne fait qu'un long calcul à la fois : le suivant attend son tour au lieu d'échouer.
     public async Task<JsonNode> AppelerAsync(string outil, JsonObject? args = null, int secondes = 60)
     {
+        if (dedans.Value) return await RepeterAsync(outil, args, secondes);
+        await places.WaitAsync();
+        try { return await RepeterAsync(outil, args, secondes); }
+        finally { places.Release(); }
+    }
+
+    // Pendant une suite d'essais sur le build ouvert, les autres appels attendent : ils liraient un équipement
+    // qui n'est pas celui du joueur.
+    private const int Places = 64;
+    private readonly SemaphoreSlim places = new(Places), seul = new(1);
+    private static readonly AsyncLocal<bool> dedans = new();
+    private volatile bool enEssai; // le build ouvert n'est pas celui du joueur : ne jamais l'enregistrer
+
+    public async Task<T> SeulAsync<T>(Func<Task<T>> suite)
+    {
+        await seul.WaitAsync();
+        int pris = 0;
+        try
+        {
+            for (; pris < Places; pris++) await places.WaitAsync();
+            dedans.Value = enEssai = true;
+            return await suite();
+        }
+        finally
+        {
+            dedans.Value = enEssai = false;
+            if (pris > 0) places.Release(pris);
+            seul.Release();
+        }
+    }
+
+    private async Task<JsonNode> RepeterAsync(string outil, JsonObject? args, int secondes)
+    {
         for (int essai = 0; ; essai++)
             try { return await UnAppelAsync(outil, args, secondes); }
             catch (ErreurCalcul e) when (essai < 60 && e.Message.Contains("is still running")) { await Task.Delay(500); }
@@ -83,7 +116,12 @@ public sealed class Calculs : IDisposable
     private async Task<JsonNode> UnAppelAsync(string outil, JsonObject? args, int secondes)
     {
         // Essais : des annonces enregistrées au lieu du site de vente.
-        if (outil == "trade_search" && Environment.GetEnvironmentVariable("COMPAGNON_ANNONCES") is { Length: > 0 } f) return JsonNode.Parse(await File.ReadAllTextAsync(f))!;
+        if (outil == "trade_search" && Environment.GetEnvironmentVariable("COMPAGNON_ANNONCES") is { Length: > 0 } f)
+        {
+            // Un dossier : une liste par place.
+            if (Directory.Exists(f)) f = Path.Combine(f, $"st-{args?["slot"]}.json");
+            return File.Exists(f) && args?["offset"]?.GetValue<int>() is null or 0 ? JsonNode.Parse(await File.ReadAllTextAsync(f))! : new JsonObject { ["listings"] = new JsonArray() };
+        }
         if (!File.Exists(Fichier)) throw new ErreurCalcul("Le moteur de calcul n'est pas installé.");
         var porte = XDocument.Load(Fichier).Descendants("McpServer").FirstOrDefault();
         if (porte?.Attribute("token")?.Value is not { Length: > 0 } jeton) throw new ErreurCalcul("Réglages du moteur illisibles.");
@@ -119,7 +157,7 @@ public sealed class Calculs : IDisposable
         if (moteur is null || moteur.HasExited) return;
         try
         {
-            if ((await AppelerAsync("app_status", null, 3))["build"]?["unsaved"]?.GetValue<bool>() == true) await AppelerAsync("build_save", null, 5);
+            if (!enEssai && (await AppelerAsync("app_status", null, 3))["build"]?["unsaved"]?.GetValue<bool>() == true) await AppelerAsync("build_save", null, 5);
         }
         catch (Exception e) when (e is HttpRequestException or ErreurCalcul or OperationCanceledException) { Journal.Noter("fermeture du moteur : " + e.Message); }
         fin.Set(); // il enregistre ses réglages (connexion au compte) puis s'arrête

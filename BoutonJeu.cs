@@ -38,14 +38,24 @@ public sealed class BoutonJeu : Window
     }
 
     // ou : en pixels de l'écran.
-    public void Poser(Box ou, string nom, bool allume, Action quand)
+    // montrer : non, il se tient prêt (petits boutons éteints dans les réglages).
+    public void Poser(Box ou, string nom, bool allume, Action quand, bool montrer = true)
     {
+        place = ou;
         clic = quand;
         texte.Text = nom;
         texte.Foreground = allume ? Trait.Vert : Trait.Gris;
         pastille.BorderBrush = bille.Background = allume ? Trait.Vert : Trait.Gris;
         bille.HorizontalAlignment = allume ? HorizontalAlignment.Right : HorizontalAlignment.Left;
         Opacity = allume ? 0.95 : 0.55; // éteint, il se fait oublier
+        if (montrer) Presenter(); else if (IsVisible) Hide();
+    }
+
+    private Box? place;
+
+    public void Presenter()
+    {
+        if (place is not { } ou) return;
         if (!IsVisible) Show();
         SetWindowPos(main, -1, ou.X, ou.Y, ou.Width, ou.Height, 0x10);
     }

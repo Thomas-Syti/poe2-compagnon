@@ -36,11 +36,23 @@ Le prix de chaque objet, quoi prendre avec votre Tribute, et les Omens grisés �
 
 Choisissez : 40 % de Monster Effectiveness, 15 % de Pack Size, sans telle ligne dangereuse. L'outil écrit la recherche, vous la collez dans le coffre avec Ctrl+F.
 
-## Trouvez votre équipement sans vous prendre la tête
+## Dans le marché du jeu, comparez en une touche
+
+![Les gains et les pertes à côté de chaque annonce](docs/marche.png)
+
+Importez votre personnage, faites votre recherche comme d'habitude, puis **Ctrl+Alt+C** : à côté de chaque annonce, ce que vous gagnez, ce que vous perdez, et si vous pouvez la porter.
+
+## Il cherche votre équipement à votre place
 
 ![La page Achats](docs/achats.png)
 
-Équipement, tablettes, waystones : cochez ce que vous voulez, donnez votre budget, et le site officiel s'ouvre avec la recherche déjà remplie. Avec un personnage importé, rien à cocher : l'outil essaie chaque ligne possible sur votre personnage et dit ce qu'il vous faut. C'est toujours vous qui achetez.
+L'outil essaie chaque ligne possible sur votre personnage et coche ce qui rapporte le plus. Tout se corrige : minimum, maximum, lignes voulues ou refusées, tous les filtres utiles du marché. Puis le site officiel s'ouvre avec la recherche déjà remplie. C'est toujours vous qui achetez.
+
+## Allumez ou éteignez tout d'une touche
+
+![La page Raccourcis](docs/raccourcis.png)
+
+Une touche au choix par affichage, une autre pour tout masquer d'un coup, et un petit menu posé sur le jeu.
 
 ## Importez votre personnage et suivez un build
 

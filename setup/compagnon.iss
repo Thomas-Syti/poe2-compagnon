@@ -1,7 +1,7 @@
 ﻿; Installateur de PoE2 Compagnon. Se construit avec Inno Setup 6 :
 ;   ISCC /DSource="<dossier du programme>" /DSortie="<dossier>" setup\compagnon.iss
 #ifndef Version
-  #define Version "1.2"
+  #define Version "1.3"
 #endif
 #define Nom "PoE2 Compagnon"
 
