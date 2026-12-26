@@ -67,7 +67,7 @@ public sealed partial class Personnage(Calculs calculs)
     // chiffres au repos ne décrivent rien de réel. Ne change rien au build.
     // Un personnage importé par son code garde ses propres réglages : le joueur les a choisis dans Path of Building.
     public static JsonObject Combat => Calculs.Compte ? new() { ["useFrenzyCharges"] = true, ["multiplierRage"] = 100 } : [];
-    private static readonly string[] Essayes = [.. Suivis.Select(s => s.Cle), "Evasion", "FireResistTotal", "ColdResistTotal", "LightningResistTotal", "ChaosResistTotal"];
+    private static readonly string[] Essayes = [.. Suivis.Select(s => s.Cle), "Evasion", "FireResistTotal", "ColdResistTotal", "LightningResistTotal", "ChaosResistTotal", "ReqStr", "ReqDex", "ReqInt"];
     private Dictionary<string, double> reperes = [];
     public bool EnCombat { get; private set; }
     public double AuRepos { get; private set; } // DPS sans Charges ni Rage
@@ -151,7 +151,7 @@ public sealed partial class Personnage(Calculs calculs)
     private static Changement[] Ecarts(Func<string, double> avant, Func<string, double> apres) =>
         [.. Suivis.Select(s => new Changement(s, avant(s.Cle), apres(s.Cle))).Where(c => Math.Abs(c.Ecart) >= (c.Quoi.Cle == "EffectiveMovementSpeedMod" ? 0.005 : 0.5))];
 
-    public sealed record Piece(string Place, string Nom, string Rarete, string[] Lignes);
+    public sealed record Piece(string Place, string Nom, string Rarete, string[] Lignes, int Id = 0, string Base = "");
 
     public async Task<Piece[]> EquipementAsync()
     {
@@ -159,7 +159,7 @@ public sealed partial class Personnage(Calculs calculs)
         string[] L(JsonNode? n, string cle) => n?[cle] is JsonArray a ? [.. a.Select(x => x!.GetValue<string>().Replace(" (not supported by Path of Building)", ""))] : [];
         Piece[] pieces = [.. r["equipped"]?.AsArray().Select(i => new Piece(
             i!["slot"]!.GetValue<string>(), i["name"]!.GetValue<string>(), i["rarity"]?.GetValue<string>() ?? "",
-            [.. L(i, "enchantMods"), .. L(i, "implicitMods"), .. L(i, "runeMods").Where(l => !l.StartsWith("Bonded")), .. L(i, "explicitMods")])) ?? []];
+            [.. L(i, "enchantMods"), .. L(i, "implicitMods"), .. L(i, "runeMods").Where(l => !l.StartsWith("Bonded")), .. L(i, "explicitMods")], i["id"]?.GetValue<int>() ?? 0, i["base"]?.GetValue<string>() ?? "")) ?? []];
         // Le jeu baisse le niveau d'un pouvoir donné par une pièce quand les attributs manquent.
         var niveaux = new Dictionary<string, int>();
         foreach (var g in (await calculs.AppelerAsync("skills_get"))["groups"]?.AsArray() ?? [])
@@ -208,11 +208,11 @@ public sealed partial class Personnage(Calculs calculs)
         var v = r["values"];
         double D(string cle, string quand) => quand == "before" && reperes.TryGetValue(cle, out var fixe) ? fixe : v?[cle]?[quand] is JsonValue j && j.TryGetValue<double>(out var d) ? d : 0;
         return new(r["simulated"]?["equip"]?["name"]?.GetValue<string>() ?? "", place, r["simulated"]?["equip"]?["replaced"]?["name"]?.GetValue<string>() ?? "place vide",
-            Ecarts(c => D(c, "before"), c => D(c, "after")), [.. r["unmetRequirements"]?.AsArray().Select(m => Manque(m!.GetValue<string>())) ?? []]) { Valeurs = Essayes.ToDictionary(c => c, c => (D(c, "before"), D(c, "after"))) };
+            Ecarts(c => D(c, "before"), c => D(c, "after")), [.. r["unmetRequirements"]?.AsArray().Select(m => Manque(m!.GetValue<string>(), a => D("Req" + a, "after") - D(a, "after"))) ?? []]) { Valeurs = Essayes.ToDictionary(c => c, c => (D(c, "before"), D(c, "after"))) };
     }
 
-    private static string Manque(string anglais) =>
-        Exigence().Match(anglais) is { Success: true } m ? $"Il vous manquerait de la {m.Groups[1].Value} pour {m.Groups[2].Value.Split(',')[0]}" : anglais;
+    private static string Manque(string anglais, Func<string, double> ecart) =>
+        Exigence().Match(anglais) is { Success: true } m ? $"Il vous manquerait {(ecart(m.Groups[1].Value[..3]) is >= 1 and var n ? $"{Math.Ceiling(n):0} de" : "de la")} {m.Groups[1].Value} pour {m.Groups[2].Value.Split(',')[0]}" : anglais;
 
     // Ce qui saute aux yeux dans les chiffres, du plus au moins gênant.
     public (string Texte, bool Alerte)[] Conseils()

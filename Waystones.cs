@@ -57,6 +57,9 @@ public sealed partial class Waystones(Calculs calculs)
         return [.. offres.OrderByDescending(o => (o.Note - 0.25 * o.Dangers.Count(d => d.Risque == 2)) / Math.Log(o.Exalts + 12)).ThenBy(o => o.Exalts).Take(25)];
     }
 
+    // La même recherche, ouverte sur le site officiel : le moins cher d'abord. L'outil ne contacte rien lui-même.
+    public static string Page(string ligue, int tier, IReadOnlyDictionary<string, int> minis, int retours, string[] sauf, double budget) => Site.Recherche(ligue, Requete(tier, minis, retours, sauf, budget));
+
     private static int? Valeur(string[] t, string nom) => t.FirstOrDefault(x => x.StartsWith(nom + ":", StringComparison.OrdinalIgnoreCase)) is { } l && Nombre().Match(l) is { Success: true } m ? int.Parse(m.Value) : null;
 
     // 2 : à craindre, 1 : à savoir, 0 : sans danger particulier.

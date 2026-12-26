@@ -27,6 +27,9 @@ CE QU'IL FAIT
 - Waystones : les lignes dangereuses, surtout pour un personnage de mêlée.
 - Recherche : le texte à coller dans le coffre du jeu (Ctrl+F) pour éclairer les bonnes waystones ou
   tablettes, par exemple 40 % de Monster Effectiveness ou plus, sans les lignes dangereuses.
+- Achats : équipement, tablettes et waystones. Cochez ce que vous voulez, donnez votre budget : le site
+  officiel s'ouvre avec la recherche déjà remplie. Si vous avez importé votre personnage, l'outil
+  calcule lui-même ce qu'il vous faut sur chaque pièce. C'est toujours vous qui achetez.
 - Sessions : vos maps, leur durée, vos morts.
 - Filtre : un filtre d'objets à partir de votre filtre NeverSink, avec les prix du jour.
 Ctrl+Alt+R : relire l'écran. Ctrl+Alt+S : copier l'écran avec les étiquettes.

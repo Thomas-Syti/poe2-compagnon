@@ -26,6 +26,20 @@ public sealed record Reglages
     public int WaystoneTier { get; init; } = 15;
     public int WaystoneRetours { get; init; }
 
+    // Page Achats : les derniers choix.
+    public string AchatsOnglet { get; init; } = "Équipement";
+    public bool AchatsPerso { get; init; } = true; // l'outil calcule les lignes ; faux : cases à cocher
+    public decimal Budget { get; init; } = 2;
+    public string Devise { get; init; } = "divine";
+    public string TabletteType { get; init; } = "Abyss Tablet";
+    public int TabletteLignes { get; init; } = 2;
+    public string PlaceAchat { get; init; } = "Amulet";
+    public string QualiteAchat { get; init; } = "Bonnes"; // sans compte : à quel point les pièces doivent convenir
+    public string StuffPiece { get; init; } = "Helmet";
+    public Dictionary<string, Dictionary<string, double>> StuffLignes { get; init; } = []; // par type de pièce : ligne -> minimum
+    public int StuffManque { get; init; }
+    public int StuffNiveau { get; init; }
+
     public string? GuideChoisi { get; init; } // le fichier .build à suivre ; null : celui qui ressemble le plus au personnage
     public string[] ModulesEteints { get; init; } = [];
 

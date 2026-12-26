@@ -33,9 +33,15 @@ public sealed class Fenetre : Window
     private bool quitter, importe, bourseRemplie, arbreEnCours, achatsEnCours;
     private string? soucisArbre;
     // Page Achats : les choix restent d'une visite à l'autre.
-    private string place = "Amulet", priorite = "Équilibre", devise = "divine";
-    private decimal budget = 2;
-    private readonly HashSet<string> envies = ["Life"];
+    private string place { get => reglages.PlaceAchat; set => Changer(reglages with { PlaceAchat = value }); }
+    private string devise { get => reglages.Devise; set => Changer(reglages with { Devise = value }); }
+    private decimal budget { get => reglages.Budget; set => Changer(reglages with { Budget = value }); }
+    private string priorite = "Équilibre";
+    private readonly Stuff stuff;
+    private OffreStuff[]? stuffVus;
+    private string stuffCherche = "", ligneCherchee = "";
+    private bool toutesStuff;
+    private Besoins? besoins;
     private Offre[]? offres;
     private string placeCherchee = "", tri = "";
     private bool avecRunes = true;
@@ -56,13 +62,14 @@ public sealed class Fenetre : Window
         arbre = new Arbre(calculs) { Choisi = reglages.GuideChoisi };
         achats = new Achats(calculs, perso);
         tablettes = new Tablettes(calculs);
+        stuff = new Stuff(calculs);
         waystones = new Waystones(calculs);
         pages = new() { ["Accueil"] = PageAccueil, ["Sessions"] = PageSessions, ["Personnage"] = PagePersonnage, ["Équipement"] = PageEquipement, ["Arbre"] = PageArbre, ["Atlas"] = PageAtlas, ["Builds"] = PageBuilds, ["Recherche"] = PageRecherche, ["Achats"] = PageAchats, ["Investir"] = PageInvestir, ["Comparer"] = PageComparer, ["Bourse"] = PageBourse, ["Filtre"] = PageFiltre, ["Modules"] = PageModules, ["Réglages"] = PageReglages };
         calculs.Change += () => Dispatcher.BeginInvoke(() => { etatCalcul.Text = (calculs.Pret ? "● " : "○ ") + calculs.Etat; etatCalcul.Foreground = calculs.Pret ? Vert : Doux; });
 
         foreach (var (groupe, noms) in new[] { ("", new[] { "Accueil" }), ("Personnage", ["Personnage", "Équipement", "Arbre", "Builds"]), ("Jeu", ["Atlas", "Recherche", "Sessions", "Filtre"]), ("Monnaie", ["Bourse", "Achats", "Investir", "Comparer"]), ("Outil", ["Modules", "Réglages"]) })
         {
-            var ici = noms.Where(n => (Calculs.Compte || n is not ("Achats" or "Investir")) && (Calculs.Present || n is not ("Personnage" or "Équipement" or "Arbre" or "Comparer" or "Builds"))).ToArray();
+            var ici = noms.Where(n => (Calculs.Compte || n != "Investir") && (Calculs.Present || n is not ("Personnage" or "Équipement" or "Arbre" or "Comparer" or "Builds" or "Investir"))).ToArray();
             if (ici.Length == 0) continue;
             if (groupe != "") menu.Children.Add(new Border { Margin = new(18, 8, 0, 0), Child = Capitales(groupe, 14, Bronze) });
             foreach (var nom in ici) menu.Children.Add(Onglet(nom));
@@ -929,11 +936,13 @@ public sealed class Fenetre : Window
     }
 
     // Page Achats, partie tablettes.
-    private bool enTablettes, enWaystones, toutesLignes;
+    private bool toutesLignes;
+    private bool enTablettes { get => reglages.AchatsOnglet == "Tablettes"; set { if (value != enTablettes) Changer(reglages with { AchatsOnglet = value ? "Tablettes" : "Équipement" }); } }
+    private bool enWaystones { get => reglages.AchatsOnglet == "Waystones"; set { if (value != enWaystones) Changer(reglages with { AchatsOnglet = value ? "Waystones" : "Équipement" }); } }
     private readonly Waystones waystones;
     private OffreWaystone[]? waystonesVues;
-    private string typeTablette = "Abyss Tablet";
-    private int auMoins = 2;
+    private string typeTablette { get => reglages.TabletteType; set => Changer(reglages with { TabletteType = value }); }
+    private int auMoins { get => reglages.TabletteLignes; set => Changer(reglages with { TabletteLignes = value }); }
     private readonly Dictionary<string, HashSet<string>> lignesVoulues = [];
     private OffreTablette[]? tablettesVues;
     private string typeCherche = "";
@@ -967,7 +976,7 @@ public sealed class Fenetre : Window
             DeuxColonnes(new StackPanel { Children = { Mot("Budget au plus"), ChampBudget() } }, new StackPanel { Children = { Mot("Bonnes lignes au moins"), Choix(["1", "2", "3"], auMoins.ToString(), v => auMoins = int.Parse(v)) } }),
             Mot($"Lignes propres à {typeTablette}"), propres, Mot("Lignes communes à toutes"), communes,
             Case("Montrer toutes les lignes possibles", "Cochées d'office : celles que les joueurs recherchent.", toutesLignes, v => { toutesLignes = v; Aller("Achats"); }),
-            Bouton(achatsEnCours ? "Recherche en cours..." : "Chercher", () => _ = ChercherTablettesAsync())));
+            BoutonsChercher(() => _ = ChercherTablettesAsync(), PageTablettes)));
         if (tablettesVues is not { } vues) return;
         if (vues.Length == 0) { pile.Children.Add(Carte("Résultat", T("Aucune tablette pleine avec ces lignes à ce prix. Montez le budget, ou baissez le nombre de bonnes lignes.", 16))); return; }
         var liste = new StackPanel { Children = { T($"{tablettes.Vues} annonces lues, {typeCherche}, toutes avec leurs 10 utilisations. En haut, le meilleur rapport entre bonnes lignes et prix.", 14) } };
@@ -989,10 +998,36 @@ public sealed class Fenetre : Window
         if (tablettes.Lien is { } lien) pile.Children.Add(Bouton("Ouvrir cette recherche sur le site", () => Ouvrir(lien)));
     }
 
+    // Avec un compte : l'outil lit les annonces et les classe. Sans : le site officiel, déjà rempli.
+    private UIElement BoutonsChercher(Action chercher, Func<string?> page)
+    {
+        void Aller2() { if (page() is { } a) { Ouvrir(a); Dire("Ouvert dans votre navigateur : le moins cher est en haut. Connectez-vous sur le site s'il le demande."); } }
+        var p = new StackPanel();
+        foreach (var e in Calculs.Compte ? new UIElement[] { Bouton(achatsEnCours ? "Recherche en cours..." : "Chercher", chercher), Bouton("Voir les moins chères sur le site", Aller2, true) }
+            : [Bouton("Voir les moins chères sur le site", Aller2), T("Sur le site : « Travel to Hideout » vous emmène chez le vendeur. Il faut y être connecté avec votre compte Path of Exile.", 13, Doux)]) p.Children.Add(e);
+        return p;
+    }
+
+    private string? PageWaystones() => BudgetExalts() is { } max && LigueSite() is { } l ? Waystones.Page(l, reglages.WaystoneTier == 16 ? 16 : 15, reglages.WaystoneMinis, reglages.WaystoneRetours, reglages.WaystoneSauf, max) : null;
+
+    private string? PageTablettes()
+    {
+        var lignes = Tablettes.Lignes(typeTablette).Where(l => Voulues(typeTablette).Contains(l.Stat)).ToArray();
+        if (lignes.Length == 0) { Dire("Cochez au moins une ligne."); return null; }
+        return BudgetExalts() is { } max && LigueSite() is { } l ? Tablettes.Page(l, typeTablette, lignes, auMoins, max) : null;
+    }
+
+    private string? LigueSite()
+    {
+        if (prix?.Livre?.League is { Length: > 0 } l) return l;
+        Dire("Les prix du jour se chargent encore : réessayez dans un instant.");
+        return null;
+    }
+
     private void RemplirWaystones(StackPanel pile)
     {
         foreach (var c in CriteresWaystones(() => { }, false)) pile.Children.Add(c);
-        pile.Children.Add(Carte("Votre budget, par waystone", ChampBudget(), Bouton(achatsEnCours ? "Recherche en cours..." : "Chercher", () => _ = ChercherWaystonesAsync())));
+        pile.Children.Add(Carte("Votre budget, par waystone", ChampBudget(), BoutonsChercher(() => _ = ChercherWaystonesAsync(), PageWaystones)));
         if (waystonesVues is not { } vues) return;
         if (vues.Length == 0) { pile.Children.Add(Carte("Résultat", T("Aucune waystone comme ça à ce prix. Baissez un minimum, ou montez le budget.", 15, Doux))); return; }
         var liste = new StackPanel { Children = { T($"{waystones.Vues} annonces lues. En haut, ce qui rapporte le plus pour son prix.", 13.5, Doux) } };
@@ -1073,35 +1108,186 @@ public sealed class Fenetre : Window
 
     private UIElement PageAchats()
     {
-        var pile = new StackPanel { Children = { TitrePage("Achats", "Le Compagnon cherche les bonnes annonces. C'est toujours vous qui achetez."), Choix(["Équipement", "Tablettes", "Waystones"], enWaystones ? "Waystones" : enTablettes ? "Tablettes" : "Équipement", v => { (enTablettes, enWaystones) = (v == "Tablettes", v == "Waystones"); Aller("Achats"); }) } };
-        if (enWaystones) { RemplirWaystones(pile); return pile; }
-        if (enTablettes) { RemplirTablettes(pile); return pile; }
-        var actuelle = pieces.FirstOrDefault(p => p.Place == place);
-        var souhaits = new WrapPanel();
-        foreach (var e in Achats.Pour(place))
+        var pile = new StackPanel { Children = { TitrePage("Achats", Calculs.Compte ? "Le Compagnon cherche les bonnes annonces. C'est toujours vous qui achetez." : "Dites ce que vous voulez et votre budget : le site officiel s'ouvre, déjà rempli. C'est toujours vous qui achetez."),
+            Choix(["Équipement", "Tablettes", "Waystones"], enWaystones ? "Waystones" : enTablettes ? "Tablettes" : "Équipement", v => { Changer(reglages with { AchatsOnglet = v }); Aller("Achats"); }) } };
+        if (enWaystones) RemplirWaystones(pile);
+        else if (enTablettes) RemplirTablettes(pile);
+        else
         {
-            var c = Case(e.Nom, "", envies.Contains(e.Nom), v => { if (v) envies.Add(e.Nom); else envies.Remove(e.Nom); });
-            c.Margin = new(0, 6, 26, 0);
-            souhaits.Children.Add(c);
+            // Un personnage connu : l'outil peut calculer ce qu'il lui faut. Sinon, seulement les cases.
+            if (perso.Connu) pile.Children.Add(Choix(["D'après mon personnage", "Recherche générale"], reglages.AchatsPerso ? "D'après mon personnage" : "Recherche générale", v => { Changer(reglages with { AchatsPerso = v[0] == 'D' }); Aller("Achats"); }));
+            if (perso.Connu && reglages.AchatsPerso) RemplirPerso(pile); else RemplirStuff(pile);
         }
-        var argent = ChampBudget();
-        TextBlock Mot(string t) { var x = Capitales(t, 15, Or); x.Margin = new(0, 8, 0, 0); return x; }
-        pile.Children.Add(Carte("Votre demande",
-            Mot("Pièce à remplacer"), Choix([.. Achats.Places, .. pieces.Select(p => p.Place).Where(p => p.StartsWith("Weapon")).Except(Achats.Places)], place, v => { place = v; Aller("Achats"); }),
-            T(actuelle is null ? "Place vide ou pas encore lue." : $"Vous portez : {actuelle.Nom}", 14, Doux),
-            DeuxColonnes(new StackPanel { Children = { Mot("Budget au plus"), argent } }, new StackPanel { Children = { Mot("Priorité"), Choix(["Équilibre", "Dégâts", "Solidité"], priorite, v => priorite = v) } }),
-            Mot("Lignes voulues sur l'objet"), souhaits,
-            Bouton(achatsEnCours ? "Recherche en cours..." : "Chercher", () => _ = AcheterAsync())));
-        if (offres is null) return pile;
-        if (offres.Length == 0)
-        {
-            pile.Children.Add(Carte("Résultat", T($"Aucune annonce pour {placeCherchee} à ce prix. Montez le budget ou décochez une ligne voulue.", 16)));
-            return pile;
-        }
-        pile.Children.Add(Tableau(offres, false));
-        if (achats.Lien is { } lien) pile.Children.Add(Bouton("Ouvrir cette recherche sur le site", () => Ouvrir(lien)));
         return pile;
     }
+
+    private static TextBlock SousTitre(string t) { var x = Capitales(t, 15, Or); x.Margin = new(0, 8, 0, 0); return x; }
+
+    // ---- Équipement, recherche générale : des cases, un budget, aucun personnage. ----
+
+    private Dictionary<string, double> ChoixStuff(string piece) => reglages.StuffLignes.TryGetValue(piece, out var c) ? c : [];
+
+    private void RemplirStuff(StackPanel pile)
+    {
+        var type = Stuff.Type(reglages.StuffPiece);
+        var pieces2 = new StackPanel();
+        foreach (var g in Stuff.Types.GroupBy(t => t.Groupe))
+        {
+            pieces2.Children.Add(SousTitre(g.Key));
+            pieces2.Children.Add(Choix([.. g.Select(t => t.Nom)], type.Nom, v => { ligneCherchee = ""; Changer(reglages with { StuffPiece = v }); Aller("Achats"); }));
+        }
+        pile.Children.Add(Carte("Quelle pièce ?", pieces2));
+
+        void Garder(string cle, double? mini)
+        {
+            var c = new Dictionary<string, double>(ChoixStuff(type.Nom));
+            if (mini is { } m) c[cle] = m; else c.Remove(cle);
+            Changer(reglages with { StuffLignes = new(reglages.StuffLignes) { [type.Nom] = c } });
+        }
+        // Une case, et son minimum à droite dès qu'elle est cochée.
+        FrameworkElement Rang(string nom, string cle, double conseil, string aide)
+        {
+            bool la = ChoixStuff(type.Nom).TryGetValue(cle, out double mini);
+            var boite = Saisie((la ? mini : conseil).ToString("0.##"), 62);
+            (boite.TextAlignment, boite.VerticalAlignment, boite.Margin, boite.Visibility) = (TextAlignment.Right, VerticalAlignment.Top, new(8, 6, 0, 0), la ? Visibility.Visible : Visibility.Hidden);
+            boite.ToolTip = "Au moins cette valeur. 0 : peu importe.";
+            double? Lue() => double.TryParse(boite.Text.Replace('.', ','), System.Globalization.CultureInfo.GetCultureInfo("fr-FR"), out var v) && v >= 0 ? v : null;
+            boite.TextChanged += (_, _) => { if (boite.Visibility == Visibility.Visible && Lue() is { } v) Garder(cle, v); };
+            var c = Case(nom, aide, la, v => { boite.Visibility = v ? Visibility.Visible : Visibility.Hidden; Garder(cle, v ? Lue() ?? conseil : null); });
+            DockPanel.SetDock(boite, Dock.Right);
+            return new DockPanel { Width = 408, Margin = new(0, 0, 14, 0), Children = { boite, c } };
+        }
+        var chiffres = new WrapPanel();
+        foreach (var (nom, cle) in type.Proprietes) chiffres.Children.Add(Rang(nom, cle, cle switch { "ar" or "ev" => 300, "es" => 100, "block" => 25, "aps" => 1.5, "crit" => 8, _ => 300 }, ""));
+        var lignes = new WrapPanel();
+        void Lister()
+        {
+            lignes.Children.Clear();
+            var coches = ChoixStuff(type.Nom);
+            var l = type.Lignes.Where(l => ligneCherchee.Length > 1 ? l.Nom.Contains(ligneCherchee, StringComparison.OrdinalIgnoreCase) || coches.ContainsKey(l.Stat) : toutesStuff || l.Courante || coches.ContainsKey(l.Stat));
+            foreach (var x in l) lignes.Children.Add(Rang(x.Nom, x.Stat, x.Bonne, x.Stat.StartsWith("pseudo") ? "Fire, Cold et Lightning additionnées" : $"jusqu'à {x.Max:0.##}"));
+        }
+        Lister();
+        var filtre = Saisie(ligneCherchee, 260);
+        filtre.Margin = new(0, 6, 0, 0);
+        filtre.HorizontalAlignment = HorizontalAlignment.Left;
+        filtre.TextChanged += (_, _) => { ligneCherchee = filtre.Text.Trim(); Lister(); };
+        var contenu = new List<UIElement>();
+        if (type.Proprietes.Length > 0) { contenu.Add(SousTitre("La pièce entière")); contenu.Add(chiffres); }
+        contenu.AddRange([SousTitre("Ses lignes"), lignes,
+            Case($"Montrer les {type.Lignes.Length} lignes possibles", "Sinon, seulement les plus recherchées.", toutesStuff, v => { toutesStuff = v; Lister(); }),
+            SousTitre("Chercher une ligne (en anglais, comme dans le jeu)"), filtre,
+            Bouton("Tout décocher", () => { Changer(reglages with { StuffLignes = new(reglages.StuffLignes) { [type.Nom] = [] } }); Aller("Achats"); }, true)]);
+        pile.Children.Add(Carte($"Ce que vous voulez : {type.Nom}", [.. contenu]));
+        string[] manques = ["Toutes", "Une peut manquer", "Deux peuvent manquer"];
+        pile.Children.Add(Carte("Votre budget",
+            DeuxColonnes(new StackPanel { Children = { SousTitre("Au plus"), ChampBudget() } }, new StackPanel { Children = { SousTitre("Lignes cochées exigées"), Choix(manques, manques[Math.Clamp(reglages.StuffManque, 0, 2)], v => Changer(reglages with { StuffManque = Array.IndexOf(manques, v) })) } }),
+            Champ("Niveau demandé au plus (0 : peu importe)", reglages.StuffNiveau, v => Changer(reglages with { StuffNiveau = (int)Math.Clamp(v, 0, 100) })),
+            BoutonsChercher(() => _ = ChercherStuffAsync(), PageStuff)));
+        if (!perso.Connu && Calculs.Present) pile.Children.Add(Carte("Vous ne savez pas quoi cocher ?", T(Calculs.Compte ? "Votre personnage se charge : l'outil pourra calculer ce qu'il vous faut." : "Importez votre personnage dans la page Builds : l'outil calculera lui-même ce qu'il vous faut sur chaque pièce.", 15), Bouton("Ouvrir la page Builds", () => Aller("Builds"), true)));
+        if (stuffVus is not { } vus || stuffCherche != type.Nom) return;
+        if (vus.Length == 0) { pile.Children.Add(Carte("Résultat", T("Aucune annonce comme ça à ce prix. Baissez un minimum, laissez manquer une ligne, ou montez le budget.", 15, Doux))); return; }
+        var liste = new StackPanel { Children = { T($"{stuff.Vues} annonces lues, la moins chère en haut. ★ : vos lignes.", 13.5, Doux) } };
+        foreach (var o in vus)
+        {
+            var g = new Grid { Margin = new(8, 7, 4, 8) };
+            foreach (var l in new[] { new GridLength(190), new GridLength(1, GridUnitType.Star), GridLength.Auto }) g.ColumnDefinitions.Add(new() { Width = l });
+            var nom = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { T(o.Prix, 18, OrVif, true), T(o.Nom, 13.5, o.Rarete.ToUpperInvariant() switch { "MAGIC" => Magique, "UNIQUE" => Unique, "RARE" => Rare, _ => Texte }) } };
+            if (o.Base != "") nom.Children.Add(T(o.Base, 13, Texte));
+            if (o.Niveau > 0) nom.Children.Add(T($"Niveau {o.Niveau}", 12, Doux));
+            nom.Children.Add(T($"{o.Vendeur}, {o.Age}", 12, Doux));
+            var mods = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new(6, 0, 10, 0) };
+            if (o.Chiffres != "") mods.Children.Add(T(o.Chiffres, 13, Texte));
+            foreach (var (texte, voulue) in o.Lignes.OrderByDescending(x => x.Voulue)) mods.Children.Add(T((voulue ? "★ " : "    ") + texte, 13.5, voulue ? Vert : Doux));
+            var aller = Bouton("Aller chez le vendeur", () => ChezVendeur(o.Adresse), true);
+            (aller.VerticalAlignment, aller.Margin) = (VerticalAlignment.Center, new(0));
+            Grid.SetColumn(mods, 1);
+            Grid.SetColumn(aller, 2);
+            foreach (var e in new UIElement[] { nom, mods, aller }) g.Children.Add(e);
+            liste.Children.Add(new Border { BorderBrush = BronzeSombre, BorderThickness = new(0, 0, 0, 1), Child = g });
+        }
+        pile.Children.Add(Carte($"Annonces : {stuffCherche}", liste));
+        if (stuff.Lien is { } lien) pile.Children.Add(Bouton("Ouvrir cette recherche sur le site", () => Ouvrir(lien)));
+    }
+
+    // Les choix qui valent pour cette pièce ; null s'il n'y en a aucun.
+    private Dictionary<string, double>? ChoixPrets()
+    {
+        var c = ChoixStuff(reglages.StuffPiece);
+        if (c.Count > 0) return c;
+        Dire("Cochez au moins une ligne.");
+        return null;
+    }
+
+    private string? PageStuff() => ChoixPrets() is { } c && BudgetExalts() is { } max && LigueSite() is { } l ? Stuff.Page(l, Stuff.Type(reglages.StuffPiece), c, reglages.StuffManque, reglages.StuffNiveau, max) : null;
+
+    private async Task ChercherStuffAsync()
+    {
+        if (achatsEnCours) { Dire("Une recherche est déjà en cours."); return; }
+        if (ChoixPrets() is not { } choix || BudgetExalts() is not { } max) return;
+        var type = Stuff.Type(reglages.StuffPiece);
+        (int manque, int niveau) = (reglages.StuffManque, reglages.StuffNiveau);
+        achatsEnCours = true;
+        Aller("Achats");
+        try
+        {
+            if (!await Task.Run(calculs.OuvrirAsync)) { Dire(calculs.Etat); return; }
+            stuffVus = await Task.Run(() => stuff.ChercherAsync(type, choix, manque, niveau, max, t => Dispatcher.BeginInvoke(() => Dire(t))));
+            stuffCherche = type.Nom;
+            await Dispatcher.InvokeAsync(() => { });
+            Dire("");
+        }
+        catch (Exception e) when (Prevu(e)) { Dire(e.Message); }
+        finally { achatsEnCours = false; if (courante == "Achats") Aller("Achats"); }
+    }
+
+    // ---- Équipement, d'après le personnage : une pièce, un budget, l'outil trouve le reste. ----
+
+    private void RemplirPerso(StackPanel pile)
+    {
+        var actuelle = pieces.FirstOrDefault(p => p.Place == place);
+        pile.Children.Add(Carte("Votre demande",
+            SousTitre("Pièce à remplacer"), Choix([.. Achats.Places, .. pieces.Select(p => p.Place).Where(p => p.StartsWith("Weapon")).Except(Achats.Places)], place, v => { place = v; Aller("Achats"); }),
+            T(actuelle is null ? "Place vide ou pas encore lue." : $"Vous portez : {actuelle.Nom}", 14, Doux),
+            SousTitre("Budget au plus"), ChampBudget(),
+            Calculs.Compte ? new StackPanel() : new StackPanel { Children = { SousTitre("Pièces à montrer"), Choix(["Correctes", "Bonnes", "Très bonnes"], reglages.QualiteAchat, v => Changer(reglages with { QualiteAchat = v })) } },
+            Bouton(achatsEnCours ? "Calcul en cours..." : "Trouver ce qu'il me faut", () => _ = AcheterAsync()),
+            T("Rien à cocher : l'outil essaie chaque ligne possible sur votre personnage, puis cherche les pièces qui ont les meilleures." + (Calculs.Compte ? "" : " Le site officiel s'ouvre avec la recherche déjà remplie, la moins chère en premier. Rien ne sort ? Montez le budget ou choisissez « Correctes »."), 13, Doux)));
+        if (besoins is { } b && b.Place == place) pile.Children.Add(CarteBesoins(b));
+        if (!Calculs.Compte || offres is null || placeCherchee != place) return;
+        if (offres.Length == 0) { pile.Children.Add(Carte("Résultat", T($"Aucune annonce pour {placeCherchee} à ce prix. Montez le budget.", 16))); return; }
+        pile.Children.Add(Tableau(offres, false));
+        if (achats.Lien is { } lien) pile.Children.Add(Bouton("Ouvrir cette recherche sur le site", () => Ouvrir(lien)));
+    }
+
+    private FrameworkElement CarteBesoins(Besoins b)
+    {
+        var l = new StackPanel();
+        foreach (var (nom, mini, actuelle, max) in b.Resistances)
+            l.Children.Add(T($"▲ {nom} Resistance : au moins {mini:0} % sur cette pièce pour {(actuelle >= max ? "rester" : "arriver")} à {max:0} %. Vous êtes à {actuelle:0} %.", 15, Ambre));
+        foreach (var m in b.Attributs) l.Children.Add(T($"✖ Sans cette pièce : {char.ToLower(m[0]) + m[1..]}. Gardez l'attribut ici ou sur une autre pièce.", 15, Rouge));
+        if (b.Defense is { } d) l.Children.Add(T($"◆ Une base avec {d.Mini:0} {d.Nom} et plus : c'est ce qui vous protège le mieux ici.", 15, Vert));
+        l.Children.Add(SousTitre("Les lignes qui vous rapportent le plus"));
+        double haut = b.Lignes.Max(x => x.Gain);
+        // Les variantes « % increased Armour... » disent la même chose : la meilleure suffit ici.
+        static bool Defense(Besoin x) => x.Ligne.Texte.StartsWith("#% increased Armour") || x.Ligne.Texte.StartsWith("#% increased Evasion") || x.Ligne.Texte.StartsWith("#% increased Energy Shield");
+        foreach (var x in b.Lignes.Where(x => !Defense(x) || ReferenceEquals(x, b.Lignes.First(Defense))).Take(9))
+        {
+            var barre = new Border { Height = 5, Width = Math.Max(4, 150 * x.Gain / haut), Background = Or, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
+            var g = new Grid { Margin = new(0, 4, 0, 0) };
+            foreach (var w in new[] { new GridLength(330), new GridLength(165), new GridLength(1, GridUnitType.Star) }) g.ColumnDefinitions.Add(new() { Width = w });
+            var effets = T(x.Effets, 13.5, Doux);
+            Grid.SetColumn(barre, 1);
+            Grid.SetColumn(effets, 2);
+            foreach (var e in new UIElement[] { T(x.Ligne.Ecrire(x.Valeur), 15, Texte), barre, effets }) g.Children.Add(e);
+            l.Children.Add(g);
+        }
+        l.Children.Add(T("Calculé sur votre personnage, avec une valeur courante de chaque ligne. Une ligne que le moteur ne sait pas chiffrer n'apparaît pas.", 12.5, Doux));
+        return Carte($"Ce qu'il vous faut : {b.Place}", l);
+    }
+
+    // Sans compte : la recherche pondérée, ouverte sur le site.
+    private string? PageBesoins(Besoins b) => BudgetExalts() is { } max && LigueSite() is { } l ? Site.Recherche(l, b.Requete(max, perso.Niveau + 5, true, null, reglages.QualiteAchat switch { "Correctes" => 0.5, "Très bonnes" => 0.95, _ => 0.75 })) : null;
 
     // Une ligne par annonce, une colonne par chiffre : l'écart en grand, le résultat en petit.
     // toutes : une annonce par pièce de l'équipement (page Investir).
@@ -1179,7 +1365,6 @@ public sealed class Fenetre : Window
             nom.Children.Add(T(verdict, 12.5, couleurVerdict));
             if (ReferenceEquals(o, affaire)) nom.Children.Add(T("★ Meilleur gain pour son prix", 12.5, OrVif));
             if (o.Perdus.Length > 0) nom.Children.Add(T("▼ Perd : " + string.Join(", ", o.Perdus), 12.5, Rouge));
-            if (o.Sans.Length > 0) nom.Children.Add(T("Sans " + string.Join(", ", o.Sans), 12, Doux));
             if (o.Niveau > perso.Niveau) nom.Children.Add(T($"Niveau {o.Niveau} demandé", 12, Rouge));
             var cases = colonnes.Select(c =>
             {
@@ -1203,7 +1388,6 @@ public sealed class Fenetre : Window
         string dit = toutes ? (offres.Any(o => o.Note > 0) ? "En haut, le meilleur gain pour son prix. Plus bas, les pièces où rien ne bat la vôtre : le compromis le plus proche." : "À ce budget, rien ne bat votre équipement. Voici le compromis le plus proche pour chaque pièce.")
                 + " Remplacez une pièce à la fois, le gain des autres change ensuite un peu."
             : $"{achats.Essayees} annonces essayées, {offres.Length} affichées."
-            + (offres.Any(o => o.Sans.Length > 0) ? $" Seulement {achats.Exactes} ont toutes vos lignes voulues : j'ai ajouté celles où il en manque une ou deux." : "")
             + (offres.Any(o => o.Note > 0) ? "" : " Aucune ne bat votre pièce sur l'ensemble : regardez ce que vous acceptez de perdre.");
         var intro = new StackPanel { Margin = new(0, 0, 0, 8), Children = { T(dit, 14, Texte), T("En grand : le gain ou la perte. En petit : ce que vous auriez. Cliquez un titre pour trier, une annonce pour la voir à côté de la vôtre."
             + (offres.Any(o => o.Essai.Place == "Amulet") ? " Amulette comptée avec votre onction actuelle, à refaire." : ""), 13, Doux) } };
@@ -1231,19 +1415,29 @@ public sealed class Fenetre : Window
         if (!perso.Connu) { Dire("Votre personnage n'est pas encore lu."); return; }
         if (BudgetExalts() is not { } max) return;
         achatsEnCours = true;
-        (string ou, string prio) = (place, priorite);
+        (string ou, string prio) = (place, "Équilibre");
         Aller("Achats");
         try
         {
             var piece = pieces.FirstOrDefault(p => p.Place == ou);
-            string[] voulu = [.. envies];
-            var r = await Task.Run(() => achats.ChercherAsync(ou, max, voulu, prio, piece, t => Dispatcher.BeginInvoke(() => Dire(t))));
+            void Etat(string t) => Dispatcher.BeginInvoke(() => Dire(t));
+            var b = await Task.Run(() => achats.BesoinsAsync(ou, piece, Etat));
+            besoins = b;
+            if (!Calculs.Compte)
+            {
+                await Dispatcher.InvokeAsync(() => { });
+                Dire("");
+                if (PageBesoins(b) is { } page) { Ouvrir(page); Dire("Ouvert dans votre navigateur : les moins chères parmi celles qui vous conviennent. Connectez-vous sur le site s'il le demande."); }
+                return;
+            }
+            if (courante == "Achats") Aller("Achats");
+            var r = await Task.Run(() => achats.ChercherAsync(ou, max, b, prio, piece, Etat));
+            await Dispatcher.InvokeAsync(() => { });
             (offres, placeCherchee, tri, ouverte) = (r, ou, "", null);
             Dire("");
         }
         catch (Exception e) when (Prevu(e)) { Dire(e.Message); }
-        finally { achatsEnCours = false; }
-        if (courante == "Achats") Aller("Achats");
+        finally { achatsEnCours = false; if (courante == "Achats") Aller("Achats"); }
     }
 
     private UIElement PageComparer()
@@ -1552,6 +1746,9 @@ public sealed class Fenetre : Window
     public string EssaiPlan() => $"arbre {arbre.Pris.Count} pris, guide {arbre.Guide ?? "aucun"}, à faire {arbre.Suivi(false)?.Maintenant.Length}, plus tard {arbre.Suivi(false)?.PlusTard.Length}, pistes {arbre.Pistes.Length}";
     public Task EssaiFermerAsync() => calculs.FermerAsync();
 
+    public string[] EssaiPagesSite() { (budget, devise) = (2, "chaos"); return [PageWaystones() ?? "", PageTablettes() ?? "", PageStuff() ?? ""]; }
+    public void EssaiOnglet(string onglet, bool perso) => Changer(reglages with { AchatsOnglet = onglet, AchatsPerso = perso });
+
     public void EssaiPrix()
     {
         prix = new Prix(() => reglages, () => true, _ => { });
@@ -1565,11 +1762,35 @@ public sealed class Fenetre : Window
         await achats.InvestirAsync(max, "Équilibre", pieces, dit, (ou, l) => { dit($"-> {ou} : {l?.Length.ToString() ?? "sans réponse"} {string.Join(" / ", (l ?? []).Select(o => $"{o.Nom} {o.Prix} note {o.Note:0.0}"))}"); if (l is null) sansReponse.Add(ou); else if (l.Length == 0) rienDeMieux.Add(ou); else trouvailles = [.. trouvailles, .. l]; }, default);
     }
 
-    public async Task EssaiAchatsAsync(string ou, double max, string[] voulu, Action<string> dit)
+    public async Task EssaiAchatsAsync(string ou, double max, Action<string> dit)
     {
-        (place, placeCherchee) = (ou, ou);
-        offres = await achats.ChercherAsync(ou, max, voulu, "Équilibre", pieces.FirstOrDefault(p => p.Place == ou), dit);
+        Changer(reglages with { AchatsOnglet = "Équipement", AchatsPerso = true, PlaceAchat = ou });
+        placeCherchee = ou;
+        var piece = pieces.FirstOrDefault(p => p.Place == ou);
+        besoins = await achats.BesoinsAsync(ou, piece, dit);
+        foreach (var r in besoins.Resistances) dit($"garder {r.Nom} {r.Mini} (actuelle {r.Actuelle}, max {r.Max})");
+        foreach (var a in besoins.Attributs) dit("attribut : " + a);
+        dit($"défense : {besoins.Defense}");
+        foreach (var x in besoins.Lignes) dit($"{x.Ligne.Ecrire(x.Valeur)} : gain {x.Gain:0.0}, poids {x.Poids} : {x.Effets}");
+        dit(Site.Recherche("Conquerors of Wraeclast", besoins.Requete(max, perso.Niveau + 5, true, null, 0.75)));
+        if (!Calculs.Compte) return;
+        offres = await achats.ChercherAsync(ou, max, besoins, "Équilibre", piece, dit);
         ouverte = offres.ElementAtOrDefault(1);
+        foreach (var o in offres) dit($"{o.Prix} {o.Vendeur} {o.Nom} note {o.Note:0.0} manques {o.Essai.Manques.Length}");
+    }
+
+    // Recherche générale sur des annonces enregistrées : COMPAGNON_ANNONCES.
+    public async Task EssaiStuffAsync(string piece, double max, Action<string> dit, bool chercher = true)
+    {
+        var type = Stuff.Type(piece);
+        Changer(reglages with { AchatsOnglet = "Équipement", AchatsPerso = false, StuffPiece = type.Nom, StuffLignes = new(reglages.StuffLignes) { [type.Nom] = type.Lignes.Where(l => l.Courante).Take(3).ToDictionary(l => l.Stat, l => l.Bonne) } });
+        dit(Stuff.Page("Conquerors of Wraeclast", type, ChoixStuff(type.Nom), 1, 0, max));
+        if (!Calculs.Compte || !chercher) return;
+        stuffVus = await stuff.ChercherAsync(type, ChoixStuff(type.Nom), 0, 0, max, dit);
+        stuffCherche = type.Nom;
+        dit($"{stuff.Vues} annonces, {stuffVus.Length} gardées");
+        foreach (var o in stuffVus.Take(12)) dit($"{o.Prix} = {o.Exalts} ex | {o.Vendeur} | {o.Nom}, {o.Base} | {o.Chiffres} | {string.Join(" ; ", o.Lignes.Select(l => (l.Voulue ? "*" : "") + l.Texte))}");
+        if (stuffVus.Length > 0) dit(stuffVus[0].Adresse);
     }
 
     private Border Onglet(string nom)

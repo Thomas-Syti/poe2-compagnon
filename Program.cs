@@ -253,10 +253,18 @@ public static class Program
         var t = Task.Run(f.EssaiPrix);
         Session.Lire();
         t.GetAwaiter().GetResult();
-        foreach (var p in new[] { "Accueil", "Sessions", "Atlas", "Bourse", "Filtre", "Modules", "Réglages" })
+        File.WriteAllLines(sortie + ".txt", f.EssaiPagesSite());
+        foreach (var p in new[] { "Accueil", "Sessions", "Atlas", "Achats", "Bourse", "Filtre", "Modules", "Réglages" })
         {
             f.Aller(p);
-            Rendre((FrameworkElement)f.Content, 1180, 900, null, $"{sortie}-{p}.png");
+            Rendre((FrameworkElement)f.Content, 1180, p == "Achats" ? 1500 : 900, null, $"{sortie}-{p}.png");
+            if (p == "Achats") foreach (var o in new[] { "Équipement", "Tablettes", "Waystones" })
+            {
+                f.EssaiOnglet(o, false);
+                if (o == "Équipement") foreach (var x in Stuff.Types) Task.Run(() => f.EssaiStuffAsync(x.Nom, 500, e => File.AppendAllText(sortie + "-types.txt", x.Nom + "\t" + e + "\n"), false)).GetAwaiter().GetResult();
+                f.Aller(p);
+                Rendre((FrameworkElement)f.Content, 1180, 1500, null, $"{sortie}-{p}-{o}.png");
+            }
         }
         return 0;
     }
@@ -562,7 +570,7 @@ public static class Program
             Rendre((FrameworkElement)f.Content, 1164, 1900, null, racine + ".png");
             return 0;
         }
-        try { Task.Run(async () => { await f.EssaiAsync(null); await f.EssaiAchatsAsync(ou, max, voulu, e => { lock (rapport) rapport.Add($"{t.ElapsedMilliseconds} ms {e}"); }); }).GetAwaiter().GetResult(); }
+        try { Task.Run(async () => { await f.EssaiAsync(null); if (ou.StartsWith("général ")) await f.EssaiStuffAsync(ou[8..], max, e => { lock (rapport) rapport.Add(e); }); else await f.EssaiAchatsAsync(ou, max, e => { lock (rapport) rapport.Add($"{t.ElapsedMilliseconds} ms {e}"); }); }).GetAwaiter().GetResult(); }
         catch (Exception e) { rapport.Add(e.ToString()); }
         rapport.Add($"fini {t.ElapsedMilliseconds} ms");
         File.WriteAllLines(racine + ".txt", rapport);

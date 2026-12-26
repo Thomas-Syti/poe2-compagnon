@@ -36,6 +36,12 @@ Le prix de chaque objet, quoi prendre avec votre Tribute, et les Omens grisés �
 
 Choisissez : 40 % de Monster Effectiveness, 15 % de Pack Size, sans telle ligne dangereuse. L'outil écrit la recherche, vous la collez dans le coffre avec Ctrl+F.
 
+## Trouvez votre équipement sans vous prendre la tête
+
+![La page Achats](docs/achats.png)
+
+Équipement, tablettes, waystones : cochez ce que vous voulez, donnez votre budget, et le site officiel s'ouvre avec la recherche déjà remplie. Avec un personnage importé, rien à cocher : l'outil essaie chaque ligne possible sur votre personnage et dit ce qu'il vous faut. C'est toujours vous qui achetez.
+
 ## Importez votre personnage et suivez un build
 
 ![Un personnage importé](docs/personnage.png)

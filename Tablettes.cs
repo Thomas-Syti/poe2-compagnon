@@ -105,6 +105,8 @@ public sealed partial class Tablettes(Calculs calculs)
 
     private static string Cle(string t) => new([.. Nombre().Replace(t.ToLowerInvariant().Replace("#", ""), "").Replace(" an ", " ").Where(char.IsAsciiLetter)]);
 
+    public static string Page(string ligue, string type, LigneTablette[] voulues, int auMoins, double budget) => Site.Recherche(ligue, Requete(type, voulues, Math.Clamp(auMoins, 1, Math.Max(1, voulues.Length)), budget));
+
     private static JsonObject Requete(string type, LigneTablette[] voulues, int auMoins, double budget) => new()
     {
         ["query"] = new JsonObject
@@ -130,6 +132,8 @@ public static class Site
 {
     public static string? Adresse(JsonNode? n) => n?.GetValue<string>() is { } t && t.StartsWith("https://www.pathofexile.com/trade2/", StringComparison.Ordinal) ? t : null;
     public static string Duree(string a) => a.Replace("under an hour", "moins d'une heure").Replace("days", "jours").Replace("day", "jour").Replace("hours", "heures").Replace("hour", "heure").Replace("weeks", "semaines").Replace("week", "semaine").Replace("months", "mois").Replace("month", "mois");
+
+    public static string Recherche(string ligue, JsonObject demande) => $"https://www.pathofexile.com/trade2/search/poe2/{Uri.EscapeDataString(ligue)}?q={Uri.EscapeDataString(demande.ToJsonString())}";
 
     // La recherche qui ne montre que les annonces de ce vendeur, à ce prix, pour ce type d'objet.
     public static string Annonce(string ligue, string type, string vendeur, double montant, string monnaie, string? unique = null, JsonArray? lignes = null)

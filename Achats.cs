@@ -5,32 +5,14 @@ using System.Text.RegularExpressions;
 namespace Compagnon;
 
 // Une annonce, essayée sur le personnage telle quelle, puis avec les runes de la pièce actuelle.
-public sealed record Offre(string Nom, string Rarete, string[] Lignes, string Prix, double Exalts, string Vendeur, string Age, string? Lien, int Niveau, Comparaison Essai, Comparaison? AvecRunes, double Rarity, double RarityActuelle, double Note, string[] Sans, string[] Perdus);
-
-public sealed record Envie(string Nom, string Stat, int Mini, string Places, string Texte);
+public sealed record Offre(string Nom, string Rarete, string[] Lignes, string Prix, double Exalts, string Vendeur, string Age, string? Lien, int Niveau, Comparaison Essai, Comparaison? AvecRunes, double Rarity, double RarityActuelle, double Note, string[] Perdus);
 
 // Cherche sur le site de vente (achat immédiat seulement) et essaie chaque annonce sur le
 // personnage. N'achète rien et n'écrit à personne.
 public sealed partial class Achats(Calculs calculs, Personnage perso)
 {
     public static readonly string[] Places = ["Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "Boots", "Belt", "Amulet", "Ring 1", "Ring 2"];
-    public static readonly Envie[] Envies =
-    [
-        new("Life", "explicit.stat_3299347043", 60, "Helmet Body Armour Gloves Boots Belt Amulet Ring", "to maximum Life"),
-        new("Item Rarity", "explicit.stat_3917489142", 8, "Helmet Gloves Boots Amulet Ring", "Rarity of Items"),
-        new("Chaos Resistance", "explicit.stat_2923486259", 8, "Helmet Body Armour Gloves Boots Belt Amulet Ring", "Chaos Resistance"),
-        new("Mana", "explicit.stat_1050105434", 30, "Helmet Gloves Boots Belt Amulet Ring", "to maximum Mana"),
-        new("+2 Level of all Melee Skills", "explicit.stat_9187492", 2, "Gloves Amulet", "Level of all Melee Skills"),
-        new("+3 Level of all Attack Skills", "explicit.stat_3035140377", 3, "Weapon", "Level of all Attack Skills"),
-    ];
-    public static IEnumerable<Envie> Pour(string place) => Envies.Where(e => e.Places.Contains(Genre(place)));
-    private static string Genre(string place) => place.StartsWith("Weapon") ? "Weapon" : place.TrimEnd('1', '2', ' ');
-
-    // Ce qui classe les annonces sur le site : un peu de tout, le personnage tranche ensuite.
-    private static readonly (string Stat, double Poids)[] Mesure =
-    [
-        ("explicit.stat_3299347043", 1), ("pseudo.pseudo_total_elemental_resistance", 0.5), ("explicit.stat_2923486259", 1), ("explicit.stat_3917489142", 1.5), ("explicit.stat_1050105434", 0.2), ("explicit.stat_4080418644", 0.5), ("explicit.stat_9187492", 60), ("explicit.stat_3032590688", 3), ("explicit.stat_681332047", 3),
-    ];
+    public static string Genre(string place) => place.StartsWith("Weapon") ? "Weapon" : place.TrimEnd('1', '2', ' ');
 
     // Lignes que les chiffres du tableau ne montrent pas, mais dont la perte se sent en jeu.
     private static readonly (string Nom, Regex Motif)[] Importantes =
@@ -41,26 +23,25 @@ public sealed partial class Achats(Calculs calculs, Personnage perso)
 
     public string? Lien { get; private set; }
     public int Essayees { get; private set; }
-    public int Exactes { get; private set; } // annonces ayant toutes les lignes voulues
 
-    public async Task<Offre[]> ChercherAsync(string place, double budget, string[] envies, string priorite, Personnage.Piece? actuelle, Action<string> etat, bool bref = false)
+    // Le type de pièce de cette place : celui de l'arme portée pour les armes.
+    public static TypeStuff TypePour(string place, Personnage.Piece? actuelle) => !place.StartsWith("Weapon") ? Stuff.Type(Genre(place))
+        : Stuff.Types.FirstOrDefault(t => t.Site == Arme(actuelle?.Base is { Length: > 0 } b ? b : actuelle?.Nom.Split(", ").Last() ?? "")) ?? throw new ErreurCalcul("Type d'arme non reconnu : équipez une arme à cette place, puis mettez le personnage à jour.");
+
+    public Task<Besoins> BesoinsAsync(string place, Personnage.Piece? actuelle, Action<string> etat) => Besoins.CalculerAsync(calculs, perso, place, TypePour(place, actuelle), actuelle, etat);
+
+    public async Task<Offre[]> ChercherAsync(string place, double budget, Besoins besoins, string priorite, Personnage.Piece? actuelle, Action<string> etat, bool bref = false)
     {
-        string categorie = Genre(place) switch
-        {
-            "Helmet" => "armour.helmet", "Body Armour" => "armour.chest", "Gloves" => "armour.gloves", "Boots" => "armour.boots", "Belt" => "accessory.belt", "Amulet" => "accessory.amulet", "Ring" => "accessory.ring",
-            _ => Arme(actuelle?.Nom.Split(", ").Last() ?? "") ?? throw new ErreurCalcul("Type d'arme non reconnu : équipez une arme à cette place, puis mettez le personnage à jour."),
-        };
-        var voulues = Pour(place).Where(e => envies.Contains(e.Nom)).ToArray();
         var annonces = new Dictionary<string, JsonNode>();
         int max = Math.Max(1, (int)Math.Round(budget));
         string ligue = "";
-        async Task<int> Regarder(int haut, int exigees, string mot)
+        async Task<int> Regarder(int haut, string mot, bool defense = false, string? tri = null)
         {
             etat($"Recherche sur le site de vente, {mot}...");
             int vues = 0;
             for (int depart = 0; depart < 50;)
             {
-                var r = await calculs.AppelerAsync("trade_search", new() { ["slot"] = place, ["query"] = Requete(categorie, haut, voulues, exigees), ["pages"] = 5, ["limit"] = 20, ["offset"] = depart }, 240);
+                var r = await calculs.AppelerAsync("trade_search", new() { ["slot"] = place, ["query"] = besoins.Requete(haut, perso.Niveau + 5, defense, tri), ["pages"] = 5, ["limit"] = 20, ["offset"] = depart }, 240);
                 Lien ??= Site.Adresse(r["link"]);
                 ligue = r["league"]?.GetValue<string>() ?? ligue;
                 var l = r["listings"]?.AsArray() ?? [];
@@ -72,11 +53,13 @@ public sealed partial class Achats(Calculs calculs, Personnage perso)
             return vues;
         }
         Lien = null;
-        Exactes = await Regarder(max, voulues.Length, "jusqu'à votre budget");
+        int vues = await Regarder(max, "jusqu'à votre budget");
+        // Les armes au plus gros DPS n'ont pas toujours les meilleures lignes, et l'inverse.
+        if (besoins.Arme && besoins.Attaque) await Regarder(max, "les plus gros DPS", tri: "pdps");
+        // Les lignes ne disent rien de l'armure de la pièce elle-même : une recherche où elle est haute.
+        if (!bref && besoins.Defense is { } d) await Regarder(max, $"avec {d.Mini:0} {d.Nom} et plus", true);
         // Liste pleine : le bas de l'échelle est resté caché, et les bonnes affaires avec.
-        if (!bref && Exactes >= 50 && max >= 6) await Regarder(max / 6, voulues.Length, "les moins chères");
-        // Trop peu d'annonces ont toutes les lignes voulues : une ou deux peuvent manquer.
-        for (int n = voulues.Length - 1; n >= Math.Max(1, voulues.Length - 2) && annonces.Count < 30; n--) await Regarder(max, n, $"avec {n} des {voulues.Length} lignes voulues");
+        if (!bref && vues >= 50 && max >= 6) await Regarder(max / 6, "les moins chères");
         Essayees = annonces.Count;
         double avant = Rarity(actuelle?.Lignes ?? []);
         await perso.ReperesAsync();
@@ -102,7 +85,7 @@ public sealed partial class Achats(Calculs calculs, Personnage perso)
             var p = a["price"];
             offres.Add(new($"{lignes.ElementAtOrDefault(1)}, {lignes.ElementAtOrDefault(2)}", lignes[0].Replace("Rarity:", "").Trim(), mods,
                 $"{p?["amount"]?.GetValue<double>():0.##} {p?["currency"]?.GetValue<string>()}", a["exalted"]?.GetValue<double>() ?? 0, a["seller"]?.GetValue<string>() ?? "?", Site.Duree(a["age"]?.GetValue<string>() ?? ""), Site.Annonce(ligue, lignes.ElementAtOrDefault(lignes[0].EndsWith("MAGIC") || lignes[0].EndsWith("NORMAL") ? 1 : 2) ?? "", a["seller"]?.GetValue<string>() ?? "", p?["amount"]?.GetValue<double>() ?? 0, p?["currency"]?.GetValue<string>() ?? "", lignes[0].EndsWith("UNIQUE") ? lignes.ElementAtOrDefault(1) : null),
-                lignes.FirstOrDefault(l => l.StartsWith("LevelReq:")) is { } n && int.TryParse(n[9..], out int niveau) ? niveau : 0, c, runes, rarity, avant, Noter(runes ?? c, rarity - avant, priorite) - (Perd(actuelle, mods, "Mana Leech") ? 8 : 0) - (Perd(actuelle, mods, "Movement Speed") ? 15 : 0), [.. voulues.Where(e => !mods.Any(m => m.Contains(e.Texte))).Select(e => e.Nom)], [.. Importantes.Where(i => (actuelle?.Lignes ?? []).Any(l => i.Motif.IsMatch(l)) && !mods.Any(l => i.Motif.IsMatch(l))).Select(i => i.Nom)]));
+                lignes.FirstOrDefault(l => l.StartsWith("LevelReq:")) is { } n && int.TryParse(n[9..], out int niveau) ? niveau : 0, c, runes, rarity, avant, Noter(runes ?? c, rarity - avant, priorite) - (Perd(actuelle, mods, "Mana Leech") ? 8 : 0) - (Perd(actuelle, mods, "Movement Speed") ? 15 : 0), [.. Importantes.Where(i => (actuelle?.Lignes ?? []).Any(l => i.Motif.IsMatch(l)) && !mods.Any(l => i.Motif.IsMatch(l))).Select(i => i.Nom)]));
         }
         // Le site convertit les prix à sa façon : on revérifie le budget. D'un même unique, on garde
         // le meilleur et le plus avantageux.
@@ -122,12 +105,9 @@ public sealed partial class Achats(Calculs calculs, Personnage perso)
             var piece = pieces.FirstOrDefault(p => p.Place == place);
             void Dire(string t) => etat($"{place} ({n + 1} sur {Places.Length}) : {char.ToLower(t[0]) + t[1..]}");
             var tout = new List<Offre>();
-            // Les armes au plus gros DPS n'ont pas toujours les niveaux de compétence, qui comptent autant.
-            string[][] regards = place.StartsWith("Weapon") ? [[], ["+3 Level of all Attack Skills"]] : [[]];
             bool repondu = false;
-            foreach (var voulu in regards)
                 for (int essai = 0; essai < 3 && !arret.IsCancellationRequested; essai++)
-                    try { tout.AddRange(await ChercherAsync(place, budget, voulu, priorite, piece, Dire, true)); repondu = true; break; }
+                    try { tout.AddRange(await ChercherAsync(place, budget, await BesoinsAsync(place, piece, Dire), priorite, piece, Dire, true)); repondu = true; break; }
                     catch (ErreurCalcul e)
                     {
                         Journal.Noter($"investir, {place} : {e.Message}");
@@ -154,29 +134,7 @@ public sealed partial class Achats(Calculs calculs, Personnage perso)
         double P(string cle) => c.Changements.FirstOrDefault(x => x.Quoi.Cle == cle)?.Pourcent is { } v ? v < 0 ? 2 * v : v : 0;
         double E(string cle) => c.Changements.FirstOrDefault(x => x.Quoi.Cle == cle)?.Ecart ?? 0;
         var (d, s) = priorite switch { "Dégâts" => (1.6, 0.5), "Solidité" => (0.5, 1.6), _ => (1.0, 1.0) };
-        return d * P("TotalDPS") + s * P("TotalEHP") + 0.6 * P("Life") + 0.15 * P("Mana") + 0.25 * E("ChaosResist") + 0.35 * rarity - 40 * c.Manques.Length;
-    }
-
-    private static JsonObject Requete(string categorie, int max, Envie[] voulues, int exigees)
-    {
-        bool arme = categorie.StartsWith("weapon");
-        var stats = new JsonArray();
-        if (!arme) stats.Add(new JsonObject { ["type"] = "weight", ["filters"] = new JsonArray([.. Mesure.Select(m => (JsonNode)new JsonObject { ["id"] = m.Stat, ["value"] = new JsonObject { ["weight"] = m.Poids } })]), ["value"] = new JsonObject { ["min"] = 1 } });
-        if (voulues.Length > 0) stats.Add(new JsonObject { ["type"] = "count", ["value"] = new JsonObject { ["min"] = exigees }, ["filters"] = new JsonArray([.. voulues.Select(e => (JsonNode)new JsonObject { ["id"] = e.Stat, ["value"] = new JsonObject { ["min"] = e.Mini } })]) });
-        return new()
-        {
-            ["query"] = new JsonObject
-            {
-                ["status"] = new JsonObject { ["option"] = "securable" }, // achat immédiat
-                ["stats"] = stats,
-                ["filters"] = new JsonObject
-                {
-                    ["type_filters"] = new JsonObject { ["filters"] = new JsonObject { ["category"] = new JsonObject { ["option"] = categorie } } },
-                    ["trade_filters"] = new JsonObject { ["filters"] = new JsonObject { ["price"] = new JsonObject { ["max"] = max } } },
-                },
-            },
-            ["sort"] = new JsonObject { [arme ? "pdps" : "statgroup.0"] = "desc" },
-        };
+        return d * P("TotalDPS") + s * (P("TotalEHP") + 0.5 * P("PhysicalMaximumHitTaken")) + 0.6 * P("Life") + 0.15 * P("Mana") + 0.25 * E("ChaosResist") + 0.35 * rarity - 40 * c.Manques.Length;
     }
 
     // Le type de l'arme portée, d'après les données du moteur.
@@ -193,7 +151,7 @@ public sealed partial class Achats(Calculs calculs, Personnage perso)
             {
                 "One Hand Sword" => "weapon.onesword", "Two Hand Sword" => "weapon.twosword", "One Hand Axe" => "weapon.oneaxe", "Two Hand Axe" => "weapon.twoaxe", "One Hand Mace" => "weapon.onemace", "Two Hand Mace" => "weapon.twomace",
                 "Bow" => "weapon.bow", "Crossbow" => "weapon.crossbow", "Spear" => "weapon.spear", "Flail" => "weapon.flail", "Dagger" => "weapon.dagger", "Claw" => "weapon.claw", "Wand" => "weapon.wand", "Sceptre" => "weapon.sceptre",
-                "Staff" => bloc.Contains("Warstaff") ? "weapon.warstaff" : "weapon.staff", "Shield" => "armour.shield", "Focus" => "armour.focus", "Quiver" => "armour.quiver", _ => null,
+                "Staff" => bloc.Contains("Warstaff") ? "weapon.warstaff" : "weapon.staff", "Talisman" => "weapon.talisman", "Shield" => "armour.shield", "Focus" => "armour.focus", "Quiver" => "armour.quiver", _ => null,
             };
         }
         return null;
