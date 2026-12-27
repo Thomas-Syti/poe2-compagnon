@@ -143,7 +143,7 @@ public sealed partial class Fenetre
 
     // Une page qui a besoin du personnage : ce que l'import apporterait, et le bouton.
     private FrameworkElement CarteSansPerso(string apport) => Carte("Votre personnage",
-        T(Calculs.Compte ? (calculs.Pret ? apport : calculs.Etat + ".") : apport, 15),
+        T(apport, 15), Calculs.Compte && !calculs.Pret ? T(calculs.Etat + ".", 13.5, Ambre) : new StackPanel(),
         Calculs.Compte ? new WrapPanel { Children = { Bouton("Lire mon personnage", () => _ = ReprendreAsync()), Bouton("Me connecter à Path of Exile", () => _ = ConnecterAsync(), true) } } : Bouton("Importer mon personnage", () => Aller("Builds")),
         T(Calculs.Compte ? "Il est lu depuis votre compte, puis gardé sur ce PC." : "Un code ou un lien Path of Building suffit, sans compte ni mot de passe. Il reste sur ce PC.", 13, Doux));
 

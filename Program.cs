@@ -31,6 +31,7 @@ public static class Program
         if (args is ["--steam", .. var commande]) return Steam.Lancer(commande);
         if (args is ["--test-recherche", var rechercheOu]) return EssaiRecherche(rechercheOu);
         if (args is ["--test-import", var importOu, .. var codes]) return EssaiImport(importOu, codes);
+        if (args is ["--test-nouveau", var nouveauOu, .. var modele]) return EssaiNouveau(nouveauOu, modele);
         if (args is ["--test-pages", var pagesOu]) return EssaiPages(pagesOu);
         if (args is ["--test-marche", var marcheOu, .. var marcheVues]) return EssaiMarche(marcheOu, marcheVues);
         if (args is ["--test-raccourcis", var raccourcisOu, .. var fonds]) return EssaiRaccourcis(raccourcisOu, fonds);
@@ -298,6 +299,33 @@ public static class Program
             }
         }
         return 0;
+    }
+
+    // Les nouveautés : recherche rapide, profils, prix suivis, veilles, personnages gardés. modele : un personnage (.xml) pour l'import.
+    private static int EssaiNouveau(string sortie, string[] modele)
+    {
+        var l = new List<string>();
+        var avant = Reglages.Lire();
+        try
+        {
+            new Reglages().Ecrire();
+            var f = new Fenetre();
+            Task.Run(f.EssaiPrix).GetAwaiter().GetResult();
+            Taux.Livre = f.EssaiLivre;
+            l.AddRange(f.EssaiRapide());
+            f.EssaiOuvrirRapide("dominus");
+            Rendre((FrameworkElement)f.Content, 1180, 820, null, sortie + "-rapide.png");
+            f.EssaiOnglet("Équipement", true);
+            f.Aller("Sessions");
+            f.Aller("Accueil");
+            Rendre((FrameworkElement)f.Content, 1180, 1500, null, sortie + "-accueil-vide.png");
+            foreach (var p in new[] { "Personnage", "Équipement", "Arbre", "Comparer", "Achats", "Investir", "Builds" }) { f.Aller(p); Rendre((FrameworkElement)f.Content, 1180, p == "Achats" ? 1500 : 700, null, $"{sortie}-vide-{p}.png"); }
+            if (modele is [var m, ..]) l.AddRange(Task.Run(() => Fenetre.EssaiPersonnagesAsync(m)).GetAwaiter().GetResult());
+        }
+        catch (Exception e) { l.Add("FAUX " + e); }
+        finally { avant.Ecrire(); }
+        File.WriteAllLines(sortie + ".txt", l);
+        return l.Any(x => x.StartsWith("FAUX")) ? 1 : 0;
     }
 
     // Raccourcis, interrupteurs et menu en jeu. fonds : une image du jeu, pour voir les modules s'arrêter et reprendre.

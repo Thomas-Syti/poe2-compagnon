@@ -65,6 +65,7 @@ public sealed partial class Fenetre
                 marche.Demander();
                 moteur.Reveiller();
                 break;
+            case var p when p.StartsWith("profil:"): Changer(reglages.AvecProfil(p[7..], Affiches.Select(a => a.Cle))); Annoncer("Profil " + p[7..], true); break;
             default: if (Affiches.Any(a => a.Cle == cle)) Changer(reglages.Allumer(cle, !reglages.Allume(cle))); break;
         }
     }

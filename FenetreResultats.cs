@@ -42,12 +42,14 @@ public sealed partial class Fenetre
         Offre[] liste = [.. tri switch { "" => toutes ? offres.OrderByDescending(o => o.Note > 0 ? Achats.Avantage(o) : o.Note - 1000) : offres.OrderBy(o => o.Bloquee).ThenByDescending(o => o.Note), "Prix" => offres.OrderBy(o => o.Exalts), _ => offres.OrderByDescending(o => Pourcent(Valeur(o.Mesure, tri))) }];
         var portables = offres.Where(o => !o.Bloquee && o.Niveau <= perso.Niveau && o.Note > 0).ToArray();
         var (meilleure, affaire) = toutes ? (null, null) : (portables.MaxBy(o => o.Note), portables.MaxBy(Achats.Avantage));
-        foreach (var o in toutesOffres ? liste : liste.Take(10))
+        // Celles qui font moins bien que la pièce portée attendent derrière le bouton, s'il y a mieux.
+        Offre[] vues = toutesOffres ? liste : [.. (portables.Length > 0 && !toutes ? liste.Where(o => o.Note > 0 && !o.Bloquee) : liste).Take(10)];
+        foreach (var o in vues)
         {
             tout.Children.Add(CarteOffre(o, toutes, ReferenceEquals(o, meilleure), ReferenceEquals(o, affaire)));
             if (ReferenceEquals(o, ouverte)) tout.Children.Add(Detail(o, pieces.FirstOrDefault(p => p.Place == o.Essai.Place)));
         }
-        if (liste.Length > 10) tout.Children.Add(Bouton(toutesOffres ? "N'en montrer que 10" : $"Montrer les {liste.Length} annonces", () => { toutesOffres = !toutesOffres; Aller(courante); }, true));
+        if (toutesOffres ? liste.Length > 1 : liste.Length > vues.Length) tout.Children.Add(Bouton(toutesOffres ? "Montrer seulement les meilleures" : $"Montrer aussi les {liste.Length - vues.Length} moins bonnes", () => { toutesOffres = !toutesOffres; Aller(courante); }, true));
         return Carte(toutes ? "Vos meilleurs achats" : $"Résultats : {placeCherchee}", tout);
     }
 
@@ -61,7 +63,7 @@ public sealed partial class Fenetre
         double avant = double.NegativeInfinity;
         foreach (var (nom, max) in new[] { ("5 chaos", 5 * chaos), ("1 divine", div), ("3 divines", 3 * div), ("5 divines", 5 * div), ("10 divines", 10 * div), ("25 divines", 25 * div), ("sans limite", double.MaxValue) })
         {
-            if (bonnes.Where(o => o.Exalts <= max * 1.02).MaxBy(o => o.Note) is not { } o || o.Note <= avant + 0.5) continue;
+            if (bonnes.Where(o => o.Exalts <= max * 1.02).MaxBy(o => o.Note) is not { Note: > 0 } o || o.Note <= avant + 0.5) continue;
             avant = o.Note;
             bool bon = o.Note > 0;
             var p = new StackPanel { Margin = new(0, 4, 0, 4), Children = { T($"jusqu'à {nom}", 13, Doux), T($"{o.Points.Sur100:0} sur 100", 18, bon ? Vert : Doux, true), T($"DPS {Signe(Pourcent(Valeur(o.Mesure, "TotalDPS")))} %", 13), T(o.Prix, 13, OrVif) } };
@@ -177,9 +179,9 @@ public sealed partial class Fenetre
     private UIElement Detail(Offre o, Personnage.Piece? reference)
     {
         var w = new WrapPanel { Margin = new(6, 12, 0, 4) };
-        w.Children.Add(CarteObjet($"annonce de {(o.Age == "" ? "date inconnue" : o.Age)}", o.Nom, o.Rarete, o.Lignes, 290));
-        if (reference is not null) w.Children.Add(CarteObjet("votre pièce", reference.Nom, reference.Rarete, reference.Lignes, 290));
-        var d = new StackPanel { Width = 330, Children = { T(o.Prix, 22, OrVif, true), T($"environ {o.Exalts:#,0} ex", 13, Doux), T($"Vendeur : {o.Vendeur}", 14.5) } };
+        w.Children.Add(CarteObjet($"annonce de {(o.Age == "" ? "date inconnue" : o.Age)}", o.Nom, o.Rarete, o.Lignes, 264));
+        if (reference is not null) w.Children.Add(CarteObjet("votre pièce", reference.Nom, reference.Rarete, reference.Lignes, 264));
+        var d = new StackPanel { Width = 262, Children = { T(o.Prix, 22, OrVif, true), T($"environ {o.Exalts:#,0} ex", 13, Doux), T($"Vendeur : {o.Vendeur}", 14.5) } };
         d.Children.Add(Bouton("Copier le vendeur", () => Copier(o.Vendeur, "Nom du vendeur copié."), true));
         if (o.Lien is { } lien) d.Children.Add(Bouton("Aller chez le vendeur", () => ChezVendeur(lien), true));
         d.Children.Add(SousTitre("Tous les autres chiffres"));

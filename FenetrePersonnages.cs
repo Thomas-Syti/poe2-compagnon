@@ -11,26 +11,27 @@ public sealed partial class Fenetre
     private DateTime DateImport() => (fichierOuvert ?? Personnages.Dernier()) is { } f ? Personnages.Date(f) : DateTime.Now;
 
     // Ouvre un personnage et vérifie qu'il se calcule ; sinon remet ce qu'il y avait.
-    private async Task OuvrirImporteAsync(Import.Perso p, string? avant)
+    private static async Task OuvrirVerifieAsync(Calculs calculs, Personnage perso, string fichier, string? avant, string? precedent)
     {
-        string? precedent = fichierOuvert ?? Personnages.Dernier();
         try
         {
-            await Task.Run(async () =>
-            {
-                await calculs.AppelerAsync("build_open", new() { ["path"] = p.Fichier, ["discard_unsaved"] = true });
-                await perso.TrouverPrincipaleAsync();
-                await perso.LireAsync();
-            });
-            if (perso.V("Life") < 1 || perso.Niveau < 1) throw new ErreurCalcul("Ce build ne donne aucun chiffre.");
+            await calculs.AppelerAsync("build_open", new() { ["path"] = fichier, ["discard_unsaved"] = true });
+            await perso.TrouverPrincipaleAsync();
+            await perso.LireAsync();
+            if (perso.V("Life") < 1 || perso.Niveau < 1 || perso.Classe is "" or "None") throw new ErreurCalcul("Ce build est vide ou incomplet : recopiez-le en entier.");
         }
         catch (Exception e) when (e is ErreurCalcul or HttpRequestException or OperationCanceledException)
         {
-            Personnages.Remettre(p.Fichier, avant);
-            if (precedent is not null && Personnages.Tous().Contains(precedent))
-                await Task.Run(async () => { await calculs.AppelerAsync("build_open", new() { ["path"] = precedent, ["discard_unsaved"] = true }); await perso.LireAsync(); });
+            Personnages.Remettre(fichier, avant);
+            if (precedent is not null && Personnages.Tous().Contains(precedent)) { await calculs.AppelerAsync("build_open", new() { ["path"] = precedent, ["discard_unsaved"] = true }); await perso.LireAsync(); }
             throw new ErreurCalcul(e.Message + (precedent is null ? " Rien n'a été gardé." : " Votre personnage d'avant est toujours là."));
         }
+    }
+
+    private async Task OuvrirImporteAsync(Import.Perso p, string? avant)
+    {
+        string? precedent = fichierOuvert ?? Personnages.Dernier();
+        await Task.Run(() => OuvrirVerifieAsync(calculs, perso, p.Fichier, avant, precedent));
         Personnages.Retenir(p.Fichier, true);
         await ChargerAsync();
     }

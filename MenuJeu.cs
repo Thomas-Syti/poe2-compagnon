@@ -87,6 +87,17 @@ public sealed class MenuJeu : Window
             ligne.MouseLeftButtonDown += (_, e) => { e.Handled = true; basculer(cle); };
             lignes.Children.Add(ligne);
         }
+        // Les profils, en une rangée.
+        var actuel = r.ProfilActuel(choix.Where(c => c.Cle != "tout").Select(c => c.Cle));
+        var rangee = new WrapPanel { Margin = new(10, 6, 6, 0), MaxWidth = 300 };
+        foreach (var (nom, dit, _) in Reglages.Profils)
+        {
+            var b = new Border { Padding = new(9, 2, 9, 4), Margin = new(0, 0, 5, 5), Background = nom == actuel ? Deco.FondBoutonVif : Deco.Encre, BorderBrush = nom == actuel ? Trait.Or : Trait.Bronze, BorderThickness = new(1), Cursor = Cursors.Hand, ToolTip = dit,
+                Child = new TextBlock { Text = nom, FontFamily = Deco.Police, FontSize = 14, Foreground = nom == actuel ? Brushes.White : Deco.Texte } };
+            b.MouseLeftButtonDown += (_, e) => { e.Handled = true; basculer("profil:" + nom); };
+            rangee.Children.Add(b);
+        }
+        lignes.Children.Add(rangee);
         pied.Text = aide;
     }
 

@@ -1073,6 +1073,7 @@ public sealed partial class Fenetre : Window
     public void Aller(string nom)
     {
         bool change = courante != nom;
+        if (change) FermerRapide();
         if (change) defile.ScrollToTop();
         courante = nom;
         page.Content = pages[nom]();

@@ -51,8 +51,9 @@ public static class Personnages
             Directory.CreateDirectory(ou);
             var avant = Versions(fichier);
             if (avant.Length > 0 && File.ReadAllText(avant[0].Fichier) == texte) return avant[0].Fichier;
-            string vers = Path.Combine(ou, $"{Date(fichier):yyyyMMdd-HHmmss}.xml");
-            for (int n = 2; File.Exists(vers); n++) vers = Path.Combine(ou, $"{Date(fichier):yyyyMMdd-HHmmss}-{n}.xml");
+            // La date de l'import, puis l'ordre où elles ont été gardées.
+            string vers;
+            for (int n = 0; File.Exists(vers = Path.Combine(ou, $"{Date(fichier):yyyyMMdd-HHmmss}-{DateTime.Now:yyyyMMddHHmmssfff}-{n:00}.xml")); n++) { }
             File.WriteAllText(vers, texte);
             foreach (var v in Versions(fichier).Skip(Gardees)) File.Delete(v.Fichier);
             return vers;

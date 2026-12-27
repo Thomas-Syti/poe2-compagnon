@@ -307,7 +307,7 @@ public sealed partial class Fenetre
             pieces2.Children.Add(Choix([.. g.Select(t => t.Nom)], type.Nom, v => { ligneCherchee = ""; Changer(reglages with { StuffPiece = v }); Aller("Achats"); }));
         }
         pile.Children.Add(Carte("Quelle pièce ?", pieces2));
-        pile.Children.Add(CarteGardees());
+        pile.Children.Add(Repli("mesrecherches", $"Mes recherches{(reglages.RecherchesGardees.Length > 0 ? $" ({reglages.RecherchesGardees.Length})" : "")}", reglages.RecherchesGardees.Length > 0 ? string.Join(", ", reglages.RecherchesGardees.Select(r => r.Nom)) : "Gardez une recherche pour la relancer en un clic", false, () => [CarteGardees()]));
 
         void Garder(string cle, double? mini)
         {
