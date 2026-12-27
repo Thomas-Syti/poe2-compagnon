@@ -35,6 +35,7 @@ public sealed partial class Fenetre
         if (!toutes && achats.Restantes > 0) tout.Children.Add(T($"Le site de vente a demandé une pause : {achats.Restantes} recherches n'ont pas été faites. Relancez dans quelques minutes pour tout voir.", 14, Ambre));
         tout.Children.Add(T("Note sur 100 : 50 veut dire aussi bien que votre pièce. 1 point vaut environ 1 % de DPS ou d'Effective HP, et une perte compte double. Cliquez une annonce pour la voir à côté de la vôtre."
             + (offres.Any(o => o.Essai.Place == "Amulet") ? " Amulette comptée avec votre onction actuelle, à refaire." : ""), 13, Doux));
+        if (!toutes && Paliers() is { } paliers) { tout.Children.Add(SousTitre("Le meilleur gain à chaque prix")); tout.Children.Add(paliers); }
         tout.Children.Add(SousTitre("Trier par"));
         tout.Children.Add(Choix([.. Tris.Select(t => t.Nom)], Tris.FirstOrDefault(t => t.Cle == tri).Nom ?? "Note", v => { tri = Tris.First(t => t.Nom == v).Cle; Aller(courante); }));
 
@@ -48,6 +49,28 @@ public sealed partial class Fenetre
         }
         if (liste.Length > 10) tout.Children.Add(Bouton(toutesOffres ? "N'en montrer que 10" : $"Montrer les {liste.Length} annonces", () => { toutesOffres = !toutesOffres; Aller(courante); }, true));
         return Carte(toutes ? "Vos meilleurs achats" : $"Résultats : {placeCherchee}", tout);
+    }
+
+    // Ce que chaque palier de budget apporte : payer dix fois plus ne vaut pas toujours le coup.
+    private FrameworkElement? Paliers()
+    {
+        var (div, chaos) = (EnExalts(new(1, "divine")) ?? 0, EnExalts(new(1, "chaos")) ?? 0);
+        if (div <= 0 || chaos <= 0) return null;
+        var bonnes = achats.Mesurees.Where(o => !o.Bloquee && o.Niveau <= perso.Niveau).ToArray();
+        var l = new List<FrameworkElement>();
+        double avant = double.NegativeInfinity;
+        foreach (var (nom, max) in new[] { ("5 chaos", 5 * chaos), ("1 divine", div), ("3 divines", 3 * div), ("5 divines", 5 * div), ("10 divines", 10 * div), ("25 divines", 25 * div), ("sans limite", double.MaxValue) })
+        {
+            if (bonnes.Where(o => o.Exalts <= max * 1.02).MaxBy(o => o.Note) is not { } o || o.Note <= avant + 0.5) continue;
+            avant = o.Note;
+            bool bon = o.Note > 0;
+            var p = new StackPanel { Margin = new(0, 4, 0, 4), Children = { T($"jusqu'à {nom}", 13, Doux), T($"{o.Points.Sur100:0} sur 100", 18, bon ? Vert : Doux, true), T($"DPS {Signe(Pourcent(Valeur(o.Mesure, "TotalDPS")))} %", 13), T(o.Prix, 13, OrVif) } };
+            foreach (TextBlock t in p.Children) t.HorizontalAlignment = HorizontalAlignment.Center;
+            var b = new Border { Background = Brushes.Transparent, BorderBrush = BronzeSombre, BorderThickness = new(1), Margin = new(0, 6, 8, 0), Cursor = System.Windows.Input.Cursors.Hand, Child = p, ToolTip = o.Nom };
+            b.MouseLeftButtonUp += (_, _) => { ouverte = offres?.FirstOrDefault(x => x.Texte == o.Texte); toutesOffres = true; Aller(courante); };
+            l.Add(b);
+        }
+        return l.Count < 2 ? null : Colonnes([.. l]);
     }
 
     private static string Signe(double v, string format = "0.0") => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.Abs(v).ToString(format);
@@ -72,9 +95,13 @@ public sealed partial class Fenetre
         foreach (var (sujet, v) in o.Points.Details)
             if (Math.Abs(v) >= 0.5) points.Children.Add(new Border { Margin = new(0, 3, 6, 3), Padding = new(8, 2, 8, 3), BorderThickness = new(1), BorderBrush = v > 0 ? Vert : Rouge, Child = T($"{sujet} {Signe(v, "0")}", 13, v > 0 ? Vert : Rouge) });
         points.Children.Add(new Border { Margin = new(0, 3, 6, 3), Padding = new(8, 2, 8, 3), Child = T($"= {Signe(o.Note, "0")} points", 13, Texte, true) });
+        var etoile = T(EstGardee(o) ? "★" : "☆", 24, EstGardee(o) ? OrVif : Doux);
+        (etoile.Cursor, etoile.ToolTip, etoile.VerticalAlignment, etoile.Margin) = (System.Windows.Input.Cursors.Hand, EstGardee(o) ? "Ne plus garder" : "Garder cette annonce", VerticalAlignment.Top, new(8, -4, 4, 0));
+        etoile.MouseLeftButtonUp += (_, e) => { e.Handled = true; Garder(o); };
+        DockPanel.SetDock(etoile, Dock.Right);
         DockPanel.SetDock(note, Dock.Left);
         DockPanel.SetDock(nom, Dock.Left);
-        corps.Children.Add(new DockPanel { Children = { note, nom, points } });
+        corps.Children.Add(new DockPanel { Children = { note, nom, etoile, points } });
 
         // Les chiffres qui décident : maintenant, avec elle, et l'écart.
         var grands = new List<FrameworkElement>();

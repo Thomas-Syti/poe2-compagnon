@@ -80,6 +80,7 @@ public static class Raccourcis
         new("tout", "Tout masquer, tout réafficher", "Cache tout ce que le Compagnon montre en jeu, puis le remet comme vous l'aviez choisi.", "Ctrl+Alt+H"),
         new("menu", "Menu en jeu", "Un petit panneau posé sur le jeu, avec un interrupteur par affichage.", "Ctrl+Alt+M"),
         new("fenetre", "Fenêtre du Compagnon", "La montrer ou la ranger.", "Ctrl+Alt+F"),
+        new("chercher", "Recherche rapide", "Ouvre l'outil sur sa recherche : prix d'un objet, page, réglage. Dans l'outil : Ctrl+K.", "Ctrl+Alt+K"),
         new("relire", "Relire l'écran", "Si un prix ou un conseil vous paraît faux.", "Ctrl+Alt+R"),
         new("capture", "Capture avec les étiquettes", "Copie l'écran du jeu avec les affichages du Compagnon. Collez ensuite avec Ctrl+V.", "Ctrl+Alt+S"),
     ];

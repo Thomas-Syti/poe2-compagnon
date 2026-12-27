@@ -66,11 +66,7 @@ public sealed class Calculs : IDisposable
         finally { ouverture.Release(); }
     }
 
-    private static string? Dernier()
-    {
-        var d = new DirectoryInfo(Path.Combine(Dossier, "Builds"));
-        return d.Exists ? d.GetFiles("*.xml").MaxBy(f => f.LastWriteTime)?.Name : null;
-    }
+    private static string? Dernier() => Personnages.Dernier();
 
     // Le moteur ne fait qu'un long calcul à la fois : le suivant attend son tour au lieu d'échouer.
     public async Task<JsonNode> AppelerAsync(string outil, JsonObject? args = null, int secondes = 60)

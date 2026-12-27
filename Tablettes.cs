@@ -32,6 +32,7 @@ public sealed partial class Tablettes(Calculs calculs)
                 Modules.ModuleTablettes.Poids(type, x.L["text"]!.GetValue<string>()), x.Propre)).DistinctBy(l => l.Stat).OrderByDescending(l => l.Propre).ThenByDescending(l => l.Poids)];
 
     public int Vues { get; private set; }
+    public CancellationToken Arret { get; set; }
 
     // La force des lignes pour le prix. Une tablette à 5 chaos doit être moitié plus forte qu'une à 1 chaos.
     public static double Avantage(OffreTablette o) => o.Note / Math.Pow(o.Exalts + 20, 0.35);
@@ -49,6 +50,7 @@ public sealed partial class Tablettes(Calculs calculs)
         var questions = parts.Zip(parts.Skip(1), (haut, bas) => (Mini: Math.Round(budget * bas), Maxi: Math.Max(1, Math.Round(budget * haut)), Valeur: true)).Where(q => q.Maxi > q.Mini).Append((Mini: 0, Maxi: Math.Max(1, Math.Round(budget)), Valeur: false)).ToArray();
         for (int n = 0; n < questions.Length; n++)
         {
+            if (Arret.IsCancellationRequested) break;
             var q = questions[n];
             etat($"{type}, recherche {n + 1} sur {questions.Length} : {(q.Valeur ? $"les meilleures lignes de {q.Mini:0} à {q.Maxi:0} ex" : "les moins chères")}...");
             try

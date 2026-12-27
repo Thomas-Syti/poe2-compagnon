@@ -30,7 +30,7 @@ public static partial class Import
     ];
     private const int Max = 8_000_000;
 
-    public static async Task<Perso> PersonnageAsync(string texte, string nom)
+    public static async Task<Perso> PersonnageAsync(string texte, string nom, Action<string>? avant = null)
     {
         texte = texte.Trim();
         if (texte.Length == 0) throw new ErreurCalcul("Collez d'abord un code ou un lien.");
@@ -40,6 +40,7 @@ public static partial class Import
         nom = Propre(nom, classe);
         string dossier = Path.Combine(Calculs.Dossier, "Builds");
         Directory.CreateDirectory(dossier);
+        avant?.Invoke(nom + ".xml");
         await File.WriteAllTextAsync(Path.Combine(dossier, nom + ".xml"), xml);
         return new(nom + ".xml", classe, niveau);
     }

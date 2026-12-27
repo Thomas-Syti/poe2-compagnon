@@ -71,7 +71,8 @@ public sealed partial class Fenetre
             Bouton("Revenir aux recommandés", () => { lignesVoulues.Remove(typeTablette); Changer(reglages with { LignesTablettes = new(reglages.LignesTablettes.Where(x => x.Key != typeTablette)) }); Aller("Achats"); }, true),
             Case("Montrer toutes les lignes possibles", "Cochées d'office : celles que les guides de la 1.0 mettent en tête.", toutesLignes, v => { toutesLignes = v; Aller("Achats"); }),
             BoutonsChercher(() => _ = ChercherTablettesAsync(), PageTablettes)));
-        if (tablettesVues is not { } vues) return;
+        if (CarteVeilles() is { } veilles) pile.Children.Add(veilles);
+        if (tablettesVues is not { } vues || typeCherche != typeTablette) return;
         if (vues.Length == 0) { pile.Children.Add(Carte("Résultat", T("Aucune tablette pleine avec ces lignes à ce prix. Montez le budget, ou baissez le nombre de bonnes lignes.", 16))); return; }
         var liste = new StackPanel { Children = { T("★ = recommandé. En vert : les lignes que vous avez cochées.", 13, Doux), T($"{tablettes.Vues} annonces lues, {typeCherche}, toutes avec leurs 10 utilisations. En haut, les lignes les plus fortes pour leur prix.", 14) } };
         foreach (var o in vues)
@@ -95,7 +96,10 @@ public sealed partial class Fenetre
             liste.Children.Add(new Border { BorderBrush = BronzeSombre, BorderThickness = new(0, 0, 0, 1), Child = g });
         }
         pile.Children.Add(Carte("Bonnes tablettes", liste));
-        if (tablettes.Lien is { } lien) pile.Children.Add(Bouton("Ouvrir cette recherche sur le site", () => Ouvrir(lien)));
+        var suite = new WrapPanel { Margin = new(0, -6, 0, 12) };
+        if (Calculs.Compte) suite.Children.Add(Bouton("Surveiller cette recherche", () => Surveiller("Tablettes", typeTablette), true));
+        if (tablettes.Lien is { } lien) suite.Children.Add(Bouton("Ouvrir cette recherche sur le site", () => Ouvrir(lien), true));
+        pile.Children.Add(suite);
     }
 
     // Avec un compte : l'outil lit les annonces et les classe. Sans : le site officiel, déjà rempli.
@@ -197,12 +201,15 @@ public sealed partial class Fenetre
         {
             if (!await Task.Run(calculs.OuvrirAsync)) { Dire(calculs.Etat); return; }
             int n = auMoins;
+            await LibererAsync();
+            tablettes.Arret = (arret = new()).Token;
             tablettesVues = await Task.Run(() => tablettes.ChercherAsync(type, lignes, n, max, t => Dispatcher.BeginInvoke(() => Dire(t))));
             typeCherche = type;
             await Dispatcher.InvokeAsync(() => { });
-            Dire("");
+            arret = null;
+            Dire(tablettesVues.Length == 0 ? "Aucune tablette comme ça à ce prix." : $"{tablettesVues.Length} tablettes trouvées, les meilleures pour leur prix en haut.");
         }
-        catch (Exception e) when (Prevu(e)) { Dire(e.Message); }
+        catch (Exception e) when (Prevu(e)) { arret = null; Dire(e.Message); }
         finally { achatsEnCours = false; if (courante == "Achats") Aller("Achats"); }
     }
 
@@ -261,7 +268,7 @@ public sealed partial class Fenetre
     private UIElement PageAchats()
     {
         var pile = new StackPanel { Children = { TitrePage("Achats", Calculs.Compte ? "Le Compagnon cherche les bonnes annonces. C'est toujours vous qui achetez." : "Dites ce que vous voulez et votre budget : le site officiel s'ouvre, déjà rempli. C'est toujours vous qui achetez."),
-            Choix(["Équipement", "Tablettes", "Waystones"], enWaystones ? "Waystones" : enTablettes ? "Tablettes" : "Équipement", v => { Changer(reglages with { AchatsOnglet = v }); Aller("Achats"); }) } };
+            OngletsAchats(enWaystones ? "Waystones" : enTablettes ? "Tablettes" : "Équipement") } };
         if (enWaystones) RemplirWaystones(pile);
         else if (enTablettes) RemplirTablettes(pile);
         else
@@ -270,13 +277,19 @@ public sealed partial class Fenetre
             if (perso.Connu) RemplirPerso(pile);
             else
             {
-                pile.Children.Add(Carte("Votre équipement", T(!Calculs.Present ? "Les calculs de personnage ne sont pas dans cette version." : Calculs.Compte ? "Votre personnage se charge : l'outil cherchera ensuite à votre place." : "Importez votre personnage : l'outil calcule ce qu'il vous faut sur chaque pièce, et cherche à votre place.", 16),
-                    Calculs.Present && !Calculs.Compte ? Bouton("Importer mon personnage", () => Aller("Builds")) : new StackPanel(), Bouton(sansPerso ? "Cacher la recherche par cases" : "Chercher sans personnage", () => { sansPerso = !sansPerso; Aller("Achats"); }, true)));
-                if (sansPerso) RemplirStuff(pile);
+                RemplirStuff(pile);
+                if (Calculs.Present) pile.Children.Add(CarteSansPerso("Avec votre personnage, l'outil choisit les lignes lui-même, essaie chaque annonce sur vous et vous montre le gain."));
             }
         }
         return pile;
     }
+
+    private FrameworkElement OngletsAchats(string actuel) => Choix(Calculs.Compte ? ["Équipement", "Tout l'équipement", "Tablettes", "Waystones"] : ["Équipement", "Tablettes", "Waystones"], actuel, v =>
+    {
+        if (v == "Tout l'équipement") { Aller("Investir"); return; }
+        Changer(reglages with { AchatsOnglet = v });
+        Aller("Achats");
+    });
 
     private static TextBlock SousTitre(string t) { var x = Capitales(t, 15, Or); x.Margin = new(0, 8, 0, 0); return x; }
 
@@ -418,7 +431,7 @@ public sealed partial class Fenetre
 
     // Le calcul ne demande rien au site : il se fait dès qu'on choisit une pièce, pour pouvoir le corriger avant de chercher.
     private string besoinsClef = "", besoinsEssai = "", ajoutCherche = "";
-    private bool calculEnCours, triEtoiles, plusDeFiltres, sansPerso;
+    private bool calculEnCours, triEtoiles, plusDeFiltres;
     private string ClefBesoins() => $"{place}|{pieces.FirstOrDefault(p => p.Place == place)?.Nom}|{perso.Nom}|{perso.Niveau}|{reglages.PersoPriorite}";
     private Besoins? BesoinsPrets => besoins is { } b && besoinsClef == ClefBesoins() ? b : null;
 
@@ -440,14 +453,24 @@ public sealed partial class Fenetre
             DeuxColonnes(new StackPanel { Children = { SousTitre("Budget au plus"), ChampBudget() } }, new StackPanel { Children = { SousTitre("Ce qui compte le plus"), Choix(["Équilibre", "Dégâts", "Solidité"], reglages.PersoPriorite, v => { Changer(reglages with { PersoPriorite = v }); Aller("Achats"); }) } }),
             Calculs.Compte ? new StackPanel() : new StackPanel { Children = { SousTitre("Pièces à montrer"), Choix(["Correctes", "Bonnes", "Très bonnes"], reglages.QualiteAchat, v => Changer(reglages with { QualiteAchat = v })) } },
             BoutonPerso(),
-            T("L'outil a déjà coché ce qui vous rapporte le plus. Décochez, exigez ou ajoutez ce que vous voulez en dessous." + (Calculs.Compte ? "" : " Le site officiel s'ouvre avec la recherche déjà remplie, la moins chère en premier. Rien ne sort ? Montez le budget ou choisissez « Correctes »."), 13, Doux)));
-        if (b is not null) pile.Children.Add(CarteBesoins(b));
+            T("L'outil choisit tout seul ce qui vous rapporte le plus. Vous pouvez le changer plus bas." + (Calculs.Compte ? "" : " Le site officiel s'ouvre avec la recherche déjà remplie, la moins chère en premier. Rien ne sort ? Montez le budget ou choisissez « Correctes »."), 13, Doux)));
+        // Les résultats juste sous la demande : rien à chercher plus bas.
+        if (Calculs.Compte && offres is not null && placeCherchee == place)
+        {
+            if (offres.Length == 0) pile.Children.Add(Carte("Résultat", T($"Aucune annonce pour {placeCherchee} avec ces choix. Décochez une ligne exigée ou un « à garder », ou montez le budget.", 16)));
+            else
+            {
+                pile.Children.Add(Tableau(offres, false));
+                var suite = new WrapPanel { Margin = new(0, -6, 0, 12), Children = { Bouton("Surveiller cette recherche", () => Surveiller("Équipement", place), true) } };
+                if (achats.Lien is { } lien) suite.Children.Add(Bouton("Ouvrir cette recherche sur le site", () => Ouvrir(lien), true));
+                pile.Children.Add(suite);
+            }
+        }
+        if (CarteVeilles() is { } veilles) pile.Children.Add(veilles);
+        if (CarteAnnoncesGardees() is { } gardees) pile.Children.Add(gardees);
+        if (b is not null) pile.Children.Add(Repli("besoins", $"Ce que l'outil cherche pour {place}", string.Join(", ", b.Lignes.Where(l => !ChoixIci.Non.Contains(l.Ligne.Stat)).Take(4).Select(l => l.Ligne.Nom)) + "... Ouvrez pour changer.", false, () => [CarteBesoins(b)]));
         else pile.Children.Add(Carte($"Ce qu'il vous faut : {place}", T(calculEnCours || besoinsEssai != ClefBesoins() ? "Calcul en cours..." : "Le calcul n'a pas abouti pour cette pièce.", 15, Doux), Bouton("Calculer de nouveau", () => { besoinsEssai = ""; Aller("Achats"); }, true)));
         pile.Children.Add(CarteFiltres(true));
-        if (!Calculs.Compte || offres is null || placeCherchee != place) return;
-        if (offres.Length == 0) { pile.Children.Add(Carte("Résultat", T($"Aucune annonce pour {placeCherchee} avec ces choix. Décochez une ligne exigée ou un « à garder », ou montez le budget.", 16))); return; }
-        pile.Children.Add(Tableau(offres, false));
-        if (achats.Lien is { } lien) pile.Children.Add(Bouton("Ouvrir cette recherche sur le site", () => Ouvrir(lien)));
     }
 
     private FrameworkElement BoutonPerso() => Bouton(achatsEnCours ? "Recherche en cours..." : Calculs.Compte ? "Chercher" : "Voir les annonces sur le site", () => _ = AcheterAsync());
@@ -552,7 +575,7 @@ public sealed partial class Fenetre
         l.Children.Add(trouvees);
         l.Children.Add(new WrapPanel { Children = { BoutonPerso(), Bouton("Tout remettre comme calculé", () => { ajoutCherche = ""; Changer(reglages with { PersoChoix = new(reglages.PersoChoix.Where(p => p.Key != place)) }); Aller("Achats"); }, true) } });
         l.Children.Add(T("Cochée : la ligne compte dans le classement. Avec un minimum ou un maximum : obligatoire. Une ligne que le moteur ne sait pas chiffrer n'apparaît pas, mais vous pouvez l'ajouter.", 12.5, Doux));
-        return Carte($"Ce qu'il vous faut : {b.Place}", l);
+        return l;
     }
 
     private bool toutesBesoins;
@@ -691,6 +714,8 @@ public sealed partial class Fenetre
             return;
         }
         achatsEnCours = true;
+        await LibererAsync();
+        achats.Arret = (arret = new()).Token;
         Aller("Achats");
         try
         {
@@ -698,10 +723,11 @@ public sealed partial class Fenetre
             var r = await Task.Run(() => achats.ChercherAsync(ou, max, b, prio, piece, t => Dispatcher.BeginInvoke(() => Dire(t))));
             await Dispatcher.InvokeAsync(() => { });
             (offres, placeCherchee, tri, ouverte, toutesOffres) = (r, ou, "", null, false);
-            Dire("");
+            arret = null;
+            Dire(r.FirstOrDefault(o => !o.Bloquee && o.Note > 0) is { } m ? $"Meilleure trouvée : {m.Nom.Split(", ")[0]} à {m.Prix}, note {m.Points.Sur100:0} sur 100." : "Recherche finie : rien de mieux que votre pièce à ce budget.");
         }
-        catch (Exception e) when (Prevu(e)) { Dire(e.Message); }
-        finally { achatsEnCours = false; if (courante == "Achats") Aller("Achats"); }
+        catch (Exception e) when (Prevu(e)) { arret = null; Dire(e.Message); }
+        finally { achatsEnCours = false; if (courante == "Achats") { Aller("Achats"); defile.ScrollToVerticalOffset(300); } }
     }
 
     // Essai : chaque choix du joueur change bien la recherche, et rien d'autre.

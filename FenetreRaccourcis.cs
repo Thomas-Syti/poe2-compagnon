@@ -55,6 +55,7 @@ public sealed partial class Fenetre
             case "tout": Changer(reglages with { ToutMasque = !reglages.ToutMasque }); break;
             case "menu": OuvrirMenu(!menuOuvert); break;
             case "fenetre": MontrerOuRanger(); break;
+            case "chercher": Montrer(); OuvrirRapide(); break;
             case "relire": moteur?.Relire(); moteur?.Reveiller(); Annoncer("Écran relu", true); break;
             case "capture": Photographier(); break;
             case "marche-lire":
@@ -96,7 +97,7 @@ public sealed partial class Fenetre
         string retour = ToucheDe("tout") is { Length: > 0 } t ? $" ({t} pour revenir)" : "";
         if (avant.ToutMasque != reglages.ToutMasque) Annoncer(reglages.ToutMasque ? "Affichages masqués" + retour : "Affichages de retour", !reglages.ToutMasque);
         else if (bouge.Length == 1) Annoncer($"{bouge[0].Nom} : {(reglages.Allume(bouge[0].Cle) ? "allumé" : "éteint")}{(reglages.ToutMasque ? ", mais tout est masqué" : "")}", reglages.Allume(bouge[0].Cle));
-        if (courante is "Raccourcis" or "Modules" or "Arbre" or "Atlas" && !saisie) Dispatcher.BeginInvoke(() => { if (courante is "Raccourcis" or "Modules" or "Arbre" or "Atlas" && !saisie) Aller(courante); });
+        if (courante is "Affichages" or "Arbre" or "Atlas" && !saisie) Dispatcher.BeginInvoke(() => { if (courante is "Affichages" or "Arbre" or "Atlas" && !saisie) Aller(courante); });
     }
 
     // Une seconde en haut du jeu, sans rien prendre.
@@ -151,17 +152,6 @@ public sealed partial class Fenetre
 
     // ---- La page ----
 
-    private UIElement PageRaccourcis()
-    {
-        var pile = new StackPanel { Children = { TitrePage("Raccourcis", "Allumez ou éteignez ce qui s'affiche en jeu, ici ou avec vos touches.") } };
-        if (reglages.ToutMasque) pile.Children.Add(Carte("Tout est masqué", T("Vos choix sont gardés : ils reviendront tels quels.", 15, Ambre), Bouton("Tout réafficher", () => Commander("tout"))));
-        pile.Children.Add(Carte("Vos touches", [T("Cliquez une case, puis appuyez sur votre combinaison. Échap annule, Suppr enlève la touche. Elles marchent quand le jeu ou le Compagnon est devant.", 13.5, Doux),
-            .. Raccourcis.Actions.Select(a => Rang(a, a.Cle == "tout" ? !reglages.ToutMasque : null))]));
-        pile.Children.Add(Carte("Affichages en jeu", [.. Affiches.Select(a => Rang(a, reglages.Allume(a.Cle)))]));
-        pile.Children.Add(Bouton("Remettre les touches d'origine", () => { Changer(reglages with { Touches = [] }); Aller("Raccourcis"); Dire("Touches d'origine remises. Vos affichages n'ont pas changé."); }, true));
-        return pile;
-    }
-
     // Une ligne : nom et explication, interrupteur s'il y en a un, case de la touche, croix pour l'enlever.
     private FrameworkElement Rang(Commande a, bool? allume)
     {
@@ -187,7 +177,7 @@ public sealed partial class Fenetre
         {
             if (choisie != boite) { (nom.Text, nom.Foreground, boite.BorderBrush) = (avant, teinte, Bronze); return; } // une autre case a pris la suite
             choisie = null;
-            if (courante == "Raccourcis") Aller("Raccourcis");
+            if (courante == "Affichages") Aller("Affichages");
             if (dit is not null) Dire(dit);
         }
         boite.MouseLeftButtonUp += (_, _) =>
@@ -216,7 +206,7 @@ public sealed partial class Fenetre
         {
             var croix = T("✕", 15, Doux);
             (croix.HorizontalAlignment, croix.VerticalAlignment, croix.Cursor, croix.ToolTip) = (HorizontalAlignment.Center, VerticalAlignment.Center, Cursors.Hand, "Enlever cette touche");
-            croix.MouseLeftButtonUp += (_, _) => { string d = Attribuer(a, null); Aller("Raccourcis"); Dire(d); };
+            croix.MouseLeftButtonUp += (_, _) => { string d = Attribuer(a, null); Aller("Affichages"); Dire(d); };
             Grid.SetColumn(croix, 3);
             g.Children.Add(croix);
         }

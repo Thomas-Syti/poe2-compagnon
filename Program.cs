@@ -285,7 +285,7 @@ public static class Program
         Session.Lire();
         t.GetAwaiter().GetResult();
         File.WriteAllLines(sortie + ".txt", f.EssaiPagesSite());
-        foreach (var p in new[] { "Accueil", "Sessions", "Atlas", "Achats", "Bourse", "Filtre", "Raccourcis", "Modules", "Réglages" })
+        foreach (var p in new[] { "Accueil", "Sessions", "Atlas", "Achats", "Bourse", "Filtre", "Affichages", "Réglages" })
         {
             f.Aller(p);
             Rendre((FrameworkElement)f.Content, 1180, p == "Achats" ? 1500 : 900, null, $"{sortie}-{p}.png");
@@ -355,7 +355,7 @@ public static class Program
         f.EssaiCommande("tout");
         Voir("tout masqué : rien ne se voit, rien ne regarde l'écran", f.EssaiAffiches.All(a => !f.EssaiReglages.Visible(a.Cle) && !f.EssaiReglages.Tourne(a.Cle)));
         Voir("masqué n'est pas enregistré : au lancement suivant, tout revient", !Reglages.Lire().ToutMasque && File.ReadAllText(fichier) == texte);
-        f.Aller("Raccourcis");
+        f.Aller("Affichages");
         Rendre((FrameworkElement)f.Content, 1180, 1500, null, sortie + "-masque.png");
         f.EssaiCommande("tout");
         Voir("réaffiché à l'identique", f.EssaiAffiches.All(a => f.EssaiReglages.Allume(a.Cle) == avant[a.Cle]) && File.ReadAllText(fichier) == texte);
@@ -379,9 +379,9 @@ public static class Program
         Voir("gardées dans le fichier", Reglages.Lire().Touches is { Count: 3 } g && g["rituel"] == "Alt+1" && g["relire"] == "" && g["atlas"] == "Ctrl+Alt+R");
         Voir("une seule commande par touche", prises.Values.Distinct().Count() == prises.Count);
         Voir("la refuser ne change rien", f.EssaiTouche("menu", new(false, false, false, 'M')).Contains("tout seul") && Raccourcis.Effectives(f.EssaiReglages, Raccourcis.Actions)["menu"] == C("Ctrl+Alt+M"));
-        f.Aller("Raccourcis");
+        f.Aller("Affichages");
         Rendre((FrameworkElement)f.Content, 1180, 1500, null, sortie + "-page.png");
-        f.Aller("Modules");
+        f.Aller("Affichages");
         Rendre((FrameworkElement)f.Content, 1180, 1100, null, sortie + "-modules.png");
         var menu = new MenuJeu();
         f.EssaiMenu(menu);
@@ -521,7 +521,7 @@ public static class Program
         Task.Run(f.EssaiArbreAsync).GetAwaiter().GetResult();
         tarifs.GetAwaiter().GetResult();
         rapport.Add($"arbre : {t.ElapsedMilliseconds} ms");
-        foreach (var p in new[] { "Accueil", "Sessions", "Personnage", "Équipement", "Arbre", "Atlas", "Comparer", "Achats", "Bourse", "Filtre", "Modules", "Réglages" })
+        foreach (var p in new[] { "Accueil", "Sessions", "Personnage", "Équipement", "Arbre", "Atlas", "Comparer", "Achats", "Bourse", "Filtre", "Builds", "Recherche", "Investir", "Affichages", "Réglages" })
         {
             f.Aller(p);
             if (p is "Arbre" or "Équipement")

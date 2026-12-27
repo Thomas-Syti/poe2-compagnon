@@ -96,6 +96,7 @@ public sealed partial class Achats(Calculs calculs, Personnage perso)
         int lues = 0;
         for (int n = 0; n < questions.Count; n++)
         {
+            if (Arret.IsCancellationRequested) return (listes, questions.Count - n, ligue);
             var q = questions[n];
             if (vides.Contains(q.Max) && !q.Libre) continue;
             etat($"Recherche {n + 1} sur {questions.Count} : de {q.Min:0} à {q.Max:0} ex, {(q.Niveaux ? "avec des niveaux de Skills" : q.Defense ? $"avec beaucoup de {besoins.Defense?.Nom}" : q.Tri is null ? "les plus utiles pour vous" : q.Tri == "dps" ? "le plus de DPS" : "le plus de Physical DPS")}. {lues} annonces lues...");
@@ -121,7 +122,7 @@ public sealed partial class Achats(Calculs calculs, Personnage perso)
                 int secondes = int.Parse(w.Groups[1].Value) + 2;
                 if (listes.Count == 0 && secondes > 300) throw;
                 if (listes.Count > 0 && (attendu += secondes) > (bref ? 60 : 150)) { Journal.Noter($"achats, {place} : le site demande {secondes} s, arrêt à {n} recherches sur {questions.Count}"); return (listes, questions.Count - n, ligue); }
-                for (; secondes > 0; secondes--) { etat($"Le site de vente demande d'attendre encore {secondes} s. {lues} annonces déjà lues."); await Task.Delay(1000); }
+                for (; secondes > 0 && !Arret.IsCancellationRequested; secondes--) { etat($"Le site de vente demande d'attendre encore {secondes} s. {lues} annonces déjà lues."); await Task.Delay(1000); }
                 n--;
                 continue;
             }
@@ -168,6 +169,7 @@ public sealed partial class Achats(Calculs calculs, Personnage perso)
         return [.. lignes.Skip(Array.FindIndex(lignes, l => l.StartsWith("Implicits:")) + 1).Select(l => Balise().Replace(l, "")).Where(l => !l.StartsWith("Rune:") && !l.Contains("Bonded"))];
     }
 
+    public CancellationToken Arret { get; set; } // arrêt demandé : on classe ce qui est déjà lu
     public int Lues { get; private set; }
     public int Restantes { get; private set; } // recherches que le site n'a pas laissé faire
     public int Cachees { get; private set; } // battues par une annonce moins chère
@@ -186,6 +188,7 @@ public sealed partial class Achats(Calculs calculs, Personnage perso)
         int fait = 0;
         foreach (var a in annonces)
         {
+            if (Arret.IsCancellationRequested && offres.Count >= 40) break;
             if (++fait % 10 == 1) etat($"Essai sur votre personnage : {fait} sur {annonces.Count} ({Lues} annonces lues)...");
             if (await EssayerAsync(a, place, ligue, priorite, actuelle) is { } o) offres.Add(o);
         }

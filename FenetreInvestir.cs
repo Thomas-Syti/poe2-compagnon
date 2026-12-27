@@ -15,7 +15,8 @@ public sealed partial class Fenetre
 
     private UIElement PageInvestir()
     {
-        var pile = new StackPanel { Children = { TitrePage("Où investir ?", "Un budget, tout votre équipement : quelles pièces acheter ensemble pour gagner le plus.") } };
+        var pile = new StackPanel { Children = { TitrePage("Achats", "Un budget, tout votre équipement : quelles pièces acheter ensemble pour gagner le plus."), OngletsAchats("Tout l'équipement") } };
+        if (!perso.Connu) { pile.Children.Add(CarteSansPerso("Pour chaque pièce, le meilleur achat, puis la meilleure combinaison pour votre budget.")); return pile; }
         var pieces2 = new WrapPanel();
         foreach (var p in Achats.Places)
         {
@@ -87,6 +88,8 @@ public sealed partial class Fenetre
         if (places.Length == 0) { Dire("Cochez au moins une pièce."); return; }
         investir = new();
         achatsEnCours = true;
+        await LibererAsync();
+        achats.Arret = investir.Token;
         (trouvailles, ensembles, tri, ouverte) = ([], null, "", null);
         rienDeMieux.Clear();
         sansReponse.Clear();
