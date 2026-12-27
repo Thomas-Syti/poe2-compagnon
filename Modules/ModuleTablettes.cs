@@ -14,11 +14,12 @@ public sealed class ModuleTablettes(Services s) : ModuleInfobulle(s)
 
     // Les lignes recherchées, d'après les guides de la 1.0 (games.gg, aoeah, cfnboost, guides-factory, décembre 2026).
     // Type (null : toutes les tablettes), début du texte dans la liste du jeu, traduction, poids : 3 premier choix,
-    // 2 bonne, 1 petit plus. Cochées d'office, classées et étoilées d'après cette seule liste.
+    // 2 bonne, 1 petit plus. Au Ritual, 5 et 4 : le marché du 27/12 vend les Rerolls des dizaines de fois plus cher,
+    // et les Omens deux fois plus cher que « Reroll moins cher ». Pack Size n'y est pas : elle ne se paie nulle part plus. Cochées d'office, classées et étoilées d'après cette seule liste.
     private static readonly (string? Type, string Debut, string Texte, int Poids)[] Recherchees =
     [
-        ("Ritual", "Ritual Altars in Map allow rerolling Favours", "Reroll Favours en plus", 3),
-        ("Ritual", "Ritual Favours in Map have", "plus de chances d'Omens", 3),
+        ("Ritual", "Ritual Altars in Map allow rerolling Favours", "Reroll Favours en plus", 5),
+        ("Ritual", "Ritual Favours in Map have", "plus de chances d'Omens", 4),
         ("Ritual", "Rerolling Favours at Ritual Altars in Map costs", "Reroll moins cher", 2),
         ("Ritual", "Monsters Sacrificed at Ritual Altars in Map grant", "Tribute en plus", 2),
         ("Abyss", "#% increased chance for Abyssal monsters", "Abyssal Modifiers", 3),

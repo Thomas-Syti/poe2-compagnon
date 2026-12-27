@@ -35,6 +35,12 @@ CE QU'IL FAIT
 - Filtre : un filtre d'objets à partir de votre filtre NeverSink, avec les prix du jour.
 Le petit bouton à côté de chaque affichage l'allume ou l'éteint.
 
+LE PLUS RAPIDE
+- Ctrl+K dans l'outil (Ctrl+Alt+K depuis le jeu) : tapez le nom d'un objet pour son prix, ou d'une page, ou d'un affichage
+  à allumer. Entrée sur un prix : il est suivi, vous êtes prévenu s'il bouge de 20 %.
+- Page Affichages : quatre profils (Conseillé, Discret, Combat, Complet), puis un interrupteur par affichage.
+- Votre personnage est gardé et rouvert tout seul, avec ses versions d'avant (page Builds).
+
 VOTRE PERSONNAGE ET UN BUILD À SUIVRE (facultatif, sans compte)
 Page Builds. Pour votre personnage, collez un code Path of Building ou un lien de partage :
 - poe.ninja : ouvrez votre personnage dans Builds et copiez son code Path of Building ;

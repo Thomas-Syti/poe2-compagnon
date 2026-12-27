@@ -70,10 +70,16 @@ public sealed partial class Tablettes(Calculs calculs)
             catch (ErreurCalcul e) when (annonces.Count > 0 || n < questions.Length - 1 && !e.Message.Contains("wait") && !e.Message.Contains("connecté")) { Journal.Noter($"tablettes, {type} : {e.Message}"); if (e.Message.Contains("wait")) break; }
         }
         Vues = annonces.Count;
+        return Classer(type, voulues, auMoins, budget, annonces.Values, ligue);
+    }
+
+    // Les annonces lues, de la meilleure à la moins bonne pour son prix.
+    public static OffreTablette[] Classer(string type, LigneTablette[] voulues, int auMoins, double budget, IReadOnlyCollection<JsonNode> annonces, string ligue)
+    {
         var offres = new List<OffreTablette>();
         var connues = Lignes(type);
-        Taux.Verifier(annonces.Values);
-        foreach (var a in annonces.Values)
+        Taux.Verifier(annonces);
+        foreach (var a in annonces)
         {
             string[] t = [.. a["item"]!.GetValue<string>().Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(x => Balise().Replace(x, ""))];
             int reste = t.Select(x => Reste().Match(x)).FirstOrDefault(m => m.Success) is { } u ? int.Parse(u.Groups[1].Value) : 0;
@@ -82,7 +88,7 @@ public sealed partial class Tablettes(Calculs calculs)
             int debut = Array.FindIndex(t, x => x.StartsWith("Implicits:"));
             var lignes = t.Skip(debut + 1).Where(x => !Reste().IsMatch(x) && !x.StartsWith("Adds ")).Select(x => (Texte: x, Note: Valoir(x, connues, voulues))).ToArray();
             double note = lignes.Sum(x => x.Note);
-            if (note <= 0) continue;
+            if (lignes.Count(x => x.Note > 0) < auMoins) continue;
             string vendeur = a["seller"]?.GetValue<string>() ?? "?";
             double montant = a["price"]?["amount"]?.GetValue<double>() ?? 0;
             string monnaie = a["price"]?["currency"]?.GetValue<string>() ?? "";

@@ -31,6 +31,7 @@ public static class Program
         if (args is ["--steam", .. var commande]) return Steam.Lancer(commande);
         if (args is ["--test-recherche", var rechercheOu]) return EssaiRecherche(rechercheOu);
         if (args is ["--test-import", var importOu, .. var codes]) return EssaiImport(importOu, codes);
+        if (args is ["--test-tri", var triOu, var triStock, var triMax]) return EssaiTri(triOu, triStock, double.Parse(triMax));
         if (args is ["--test-nouveau", var nouveauOu, .. var modele]) return EssaiNouveau(nouveauOu, modele);
         if (args is ["--test-pages", var pagesOu]) return EssaiPages(pagesOu);
         if (args is ["--test-marche", var marcheOu, .. var marcheVues]) return EssaiMarche(marcheOu, marcheVues);
@@ -239,6 +240,12 @@ public static class Program
             var toutes = Tablettes.Lignes("Abyss Tablet");
             double V(params string[] x) => x.Sum(y => Tablettes.Valoir(y, toutes, toutes));
             double fortes = V("25% increased chance for Abyssal monsters in Map to have Abyssal Modifiers", "Map contains an additional Abyss"), faibles = V("15% increased Experience gain in Map", "30% increased Gold found in Map", "Map contains an additional Shrine");
+            // Les choix faits à la main le 27/12, face à ce que l'outil mettait devant : même prix, lignes moins fortes.
+            System.Text.Json.Nodes.JsonNode A(string type, int chaos, params string[] x) => new System.Text.Json.Nodes.JsonObject { ["seller"] = string.Join("", x).GetHashCode().ToString(), ["exalted"] = 15.0 * chaos, ["price"] = new System.Text.Json.Nodes.JsonObject { ["amount"] = (double)chaos, ["currency"] = "chaos" }, ["item"] = $"Rarity: Rare\nEssai\n{type}\nImplicits: 1\nAdds\n10 uses remaining\n{string.Join("\n", x)}" };
+            string Premier(string type, params System.Text.Json.Nodes.JsonNode[] a) => Tablettes.Classer(type, [.. Tablettes.Lignes(type).Where(x => x.Bonne)], 2, 90, a, "")[0].Lignes[0].Texte;
+            string omens = Premier("Ritual Tablet", A("Ritual Tablet", 4, "Ritual Favours in Map have 48% increased chance to be Omens", "Map has 20% increased Monster Rarity", "11% increased Rarity of Items found in Map"), A("Ritual Tablet", 4, "Rerolling Favours at Ritual Altars in Map costs 29% reduced Tribute", "Map has 20% increased Monster Rarity", "11% increased Rarity of Items found in Map"));
+            l.Add($"{(omens.Contains("Omens") ? "bon " : "FAUX")} à prix égal, les Omens passent devant");
+            l.Add($"{(Tablettes.Classer("Irradiated Tablet", [.. Tablettes.Lignes("Irradiated Tablet").Where(x => x.Bonne)], 2, 90, [A("Irradiated Tablet", 4, "38% increased Quantity of Waystones found in Map", "11% increased Rarity of Items found in Map"), A("Irradiated Tablet", 1, "38% increased Quantity of Waystones found in Map", "10% increased Rarity of Items found in Map")], "")[0].Exalts == 15 ? "bon " : "FAUX")} presque pareilles : celle à 1 chaos devant celle à 4 chaos");
             l.Add($"{(fortes > 1.5 * faibles ? "bon " : "FAUX")} deux lignes fortes {fortes:0.0}, trois faibles {faibles:0.0}");
         }
         l.AddRange(Fenetre.EssaiReglagesTablettes());
@@ -301,6 +308,23 @@ public static class Program
         return 0;
     }
 
+    // Le classement des tablettes sur un stock gardé (liste d'annonces) : rien n'est demandé au site.
+    private static int EssaiTri(string sortie, string stock, double max)
+    {
+        var l = new List<string>();
+        var tout = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(stock))!.AsArray();
+        foreach (var type in Tablettes.Types)
+        {
+            var ici = tout.Where(a => a!["item"]!.GetValue<string>().Contains(type)).Select(a => a!).ToArray();
+            if (ici.Length == 0) continue;
+            var r = Tablettes.Classer(type, [.. Tablettes.Lignes(type).Where(x => x.Bonne)], 2, max, ici, "");
+            l.Add($"== {type} : {ici.Length} annonces, {r.Length} classées");
+            l.AddRange(r.Select((o, i) => $"{i + 1,3} {o.Prix,-12} {o.Exalts,4:0} ex note {o.Note:0.0} avantage {Tablettes.Avantage(o):0.00} {o.Vendeur} | {string.Join(" ; ", o.Lignes.Select(x => (x.Voulue ? "*" : "") + x.Texte))}"));
+        }
+        File.WriteAllLines(sortie, l);
+        return 0;
+    }
+
     // Les nouveautés : recherche rapide, profils, prix suivis, veilles, personnages gardés. modele : un personnage (.xml) pour l'import.
     private static int EssaiNouveau(string sortie, string[] modele)
     {
@@ -320,6 +344,7 @@ public static class Program
             f.Aller("Accueil");
             Rendre((FrameworkElement)f.Content, 1180, 1500, null, sortie + "-accueil-vide.png");
             foreach (var p in new[] { "Personnage", "Équipement", "Arbre", "Comparer", "Achats", "Investir", "Builds" }) { f.Aller(p); Rendre((FrameworkElement)f.Content, 1180, p == "Achats" ? 1500 : 700, null, $"{sortie}-vide-{p}.png"); }
+            foreach (var p in new[] { "Accueil", "Affichages", "Achats" }) { f.Aller(p); Rendre((FrameworkElement)f.Content, 900, 560, null, $"{sortie}-petit-{p}.png"); }
             if (modele is [var m, ..]) l.AddRange(Task.Run(() => Fenetre.EssaiPersonnagesAsync(m)).GetAwaiter().GetResult());
         }
         catch (Exception e) { l.Add("FAUX " + e); }
@@ -390,14 +415,14 @@ public static class Program
 
         // Les touches : Windows est remplacé par une liste, avec une combinaison déjà prise ailleurs.
         var prises = new Dictionary<int, Combinaison>();
-        var ailleurs = new HashSet<Combinaison> { C("Ctrl+Alt+K"), C("Ctrl+Alt+F") };
+        var ailleurs = new HashSet<Combinaison> { C("Ctrl+Alt+J"), C("Ctrl+Alt+F") };
         var ecoute = new Ecoute((id, c) => !ailleurs.Contains(c) && !prises.ContainsValue(c) && prises.TryAdd(id, c), id => prises.Remove(id));
         f.EssaiEcoute(ecoute);
         Voir("rien de tenu tant que ni le jeu ni le Compagnon n'est devant", prises.Count == 0);
         ecoute.Activer(true);
-        Voir($"touches d'origine tenues : {string.Join(", ", prises.Select(p => p.Value.Nom + "=" + ecoute.Commande(p.Key)))}", prises.Count == 5 && ecoute.Refusees.SetEquals(["fenetre"]));
+        Voir($"touches d'origine tenues : {string.Join(", ", prises.Select(p => p.Value.Nom + "=" + ecoute.Commande(p.Key)))}", prises.Count == 6 && ecoute.Refusees.SetEquals(["fenetre"]));
         void Dit(string cle, string? t, string attendu) { string d = f.EssaiTouche(cle, t is null ? null : C(t)); Voir($"{cle} <- {t ?? "aucune"} : {d}", d.Contains(attendu)); }
-        Dit("rituel", "Ctrl+Alt+K", "autre programme");
+        Dit("rituel", "Ctrl+Alt+J", "autre programme");
         Dit("rituel", "Ctrl+Alt+R", "sert déjà");
         Dit("rituel", "Alt+1", "Rituel");
         Dit("atlas", "F6", "Attention");
@@ -418,7 +443,7 @@ public static class Program
         Rendre((FrameworkElement)menu.Content, 330, 560, null, sortie + "-menu-masque.png");
         f.EssaiCommande("tout");
         f.EssaiReglages = f.EssaiReglages with { Touches = [] };
-        Voir("touches d'origine remises", prises.Count == 5 && prises.ContainsValue(C("Ctrl+Alt+R")) && !prises.ContainsValue(C("Alt+1")));
+        Voir("touches d'origine remises", prises.Count == 6 && prises.ContainsValue(C("Ctrl+Alt+R")) && !prises.ContainsValue(C("Alt+1")));
         ecoute.Activer(false);
         Voir("toutes rendues en quittant le jeu", prises.Count == 0);
 
