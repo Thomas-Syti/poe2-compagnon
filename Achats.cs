@@ -178,6 +178,7 @@ public sealed partial class Achats(Calculs calculs, Personnage perso)
         besoins = besoins with { Portables = Portables(besoins.Type, actuelle) };
         (var listes, Restantes, string ligue) = await RecolterAsync(place, budget, besoins, bref, etat);
         Lues = listes.SelectMany(l => l).DistinctBy(a => a["seller"] + "|" + a["item"]).Count();
+        Taux.Verifier([.. listes.SelectMany(l => l)]);
         var annonces = Choisir(listes, besoins, bref ? 140 : 400);
         Essayees = annonces.Count;
         await perso.ReperesAsync();
@@ -235,7 +236,7 @@ public sealed partial class Achats(Calculs calculs, Personnage perso)
         string vendeur = a["seller"]?.GetValue<string>() ?? "", monnaie = a["price"]?["currency"]?.GetValue<string>() ?? "";
         string[] perdus = [.. Importantes.Where(i => portees.Any(l => i.Motif.IsMatch(l)) && !mods.Any(l => i.Motif.IsMatch(l))).Select(i => i.Nom)];
         if (portees.FirstOrDefault(l => l.StartsWith("Allocates ")) is { } onction && !mods.Contains(onction)) perdus = [.. perdus, Onction];
-        return new($"{lignes.ElementAtOrDefault(1)}, {lignes.ElementAtOrDefault(2)}", lignes[0].Replace("Rarity:", "").Trim().ToUpperInvariant(), mods, $"{montant:0.##} {monnaie}", a["exalted"]?.GetValue<double>() ?? 0, vendeur == "" ? "?" : vendeur, Site.Duree(a["age"]?.GetValue<string>() ?? ""),
+        return new($"{lignes.ElementAtOrDefault(1)}, {lignes.ElementAtOrDefault(2)}", lignes[0].Replace("Rarity:", "").Trim().ToUpperInvariant(), mods, $"{montant:0.##} {monnaie}", Taux.Exalts(a), vendeur == "" ? "?" : vendeur, Site.Duree(a["age"]?.GetValue<string>() ?? ""),
             Site.Annonce(ligue, lignes.ElementAtOrDefault(lignes[0].ToUpperInvariant() is var genre && (genre.EndsWith("MAGIC") || genre.EndsWith("NORMAL")) ? 1 : 2) ?? "", vendeur, montant, monnaie, lignes[0].ToUpperInvariant().EndsWith("UNIQUE") ? lignes.ElementAtOrDefault(1) : null),
             lignes.FirstOrDefault(l => l.StartsWith("LevelReq:")) is { } n && int.TryParse(n[9..], out int niveau) ? niveau : 0, c, null, rarity, avant, Points.Compter(c, rarity - avant, priorite, perdus), perdus) { Texte = texte };
     }

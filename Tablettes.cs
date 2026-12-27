@@ -32,7 +32,6 @@ public sealed partial class Tablettes(Calculs calculs)
                 Modules.ModuleTablettes.Poids(type, x.L["text"]!.GetValue<string>()), x.Propre)).DistinctBy(l => l.Stat).OrderByDescending(l => l.Propre).ThenByDescending(l => l.Poids)];
 
     public int Vues { get; private set; }
-    public int Cachees { get; private set; }
 
     // La force des lignes pour le prix. Une tablette à 5 chaos doit être moitié plus forte qu'une à 1 chaos.
     public static double Avantage(OffreTablette o) => o.Note / Math.Pow(o.Exalts + 20, 0.35);
@@ -71,11 +70,12 @@ public sealed partial class Tablettes(Calculs calculs)
         Vues = annonces.Count;
         var offres = new List<OffreTablette>();
         var connues = Lignes(type);
+        Taux.Verifier(annonces.Values);
         foreach (var a in annonces.Values)
         {
             string[] t = [.. a["item"]!.GetValue<string>().Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(x => Balise().Replace(x, ""))];
             int reste = t.Select(x => Reste().Match(x)).FirstOrDefault(m => m.Success) is { } u ? int.Parse(u.Groups[1].Value) : 0;
-            double ex = a["exalted"]?.GetValue<double>() ?? 0;
+            double ex = Taux.Exalts(a);
             if (reste < 5 || ex <= 0 || ex > budget * 1.02) continue;
             int debut = Array.FindIndex(t, x => x.StartsWith("Implicits:"));
             var lignes = t.Skip(debut + 1).Where(x => !Reste().IsMatch(x) && !x.StartsWith("Adds ")).Select(x => (Texte: x, Note: Valoir(x, connues, voulues))).ToArray();
@@ -87,10 +87,8 @@ public sealed partial class Tablettes(Calculs calculs)
             offres.Add(new(t.ElementAtOrDefault(1) == type ? type : $"{t.ElementAtOrDefault(1)}", t[0].Replace("Rarity:", "").Trim(), [.. lignes.OrderByDescending(x => x.Note).Select(x => (x.Texte, x.Note > 0, Reconnaitre(x.Texte, connues) is { Bonne: true }))],
                 $"{montant:0.##} {monnaie}", ex, vendeur, Site.Duree(a["age"]?.GetValue<string>() ?? ""), reste, note * Math.Min(1, reste / 10.0), Site.Annonce(ligue, type, vendeur, montant, monnaie, null, Precis(lignes.Select(x => x.Texte), connues))));
         }
-        // Battue : une autre, pas plus chère, a des lignes au moins aussi fortes.
-        var restent = offres.Where(o => !offres.Any(x => x.Exalts <= o.Exalts && x.Note >= o.Note && (x.Exalts < o.Exalts || x.Note > o.Note))).ToArray();
-        Cachees = offres.Count - restent.Length;
-        return [.. restent.OrderByDescending(Avantage).Take(25)];
+        // On en achète plusieurs à la fois : aucune n'est cachée, même battue par une autre.
+        return [.. offres.OrderByDescending(Avantage).Take(25)];
     }
 
     // Les lignes de cette tablette, avec leurs valeurs exactes : un vendeur en a souvent plusieurs au même prix.

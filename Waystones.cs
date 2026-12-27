@@ -40,10 +40,11 @@ public sealed partial class Waystones(Calculs calculs)
             }
         Vues = annonces.Count;
         var offres = new List<OffreWaystone>();
+        Taux.Verifier(annonces.Values);
         foreach (var a in annonces.Values)
         {
             string[] t = [.. a["item"]!.GetValue<string>().Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(x => Balise().Replace(x, ""))];
-            double ex = a["exalted"]?.GetValue<double>() ?? 0;
+            double ex = Taux.Exalts(a);
             if (ex <= 0 || ex > budget * 1.02) continue;
             var chiffres = Recherche.Chiffres.ToDictionary(c => c, c => Valeur(t, c) ?? 0);
             double note = Champs.Sum(c => c.Value.Poids * chiffres[c.Key] / c.Value.Bon * (minis.GetValueOrDefault(c.Key) > 0 ? 1.5 : 1));

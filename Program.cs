@@ -827,6 +827,16 @@ public static class Program
         var rapport = new List<string>();
         var f = new Fenetre();
         var t = System.Diagnostics.Stopwatch.StartNew();
+        // COMPAGNON_VRAI : ouvrir le moteur soi-même, puis le refermer (essai avec la connexion du joueur, sur place).
+        bool vrai = Environment.GetEnvironmentVariable("COMPAGNON_VRAI") is not null;
+        if (vrai && !Task.Run(f.Perso.Calculs.OuvrirAsync).GetAwaiter().GetResult()) { File.WriteAllText(racine + ".txt", f.Perso.Calculs.Etat); return 1; }
+        Task.Run(f.EssaiPrix).GetAwaiter().GetResult();
+        try { return EssaiAchats(f, rapport, t, racine, ou, max, voulu); }
+        finally { if (vrai) Task.Run(f.EssaiFermerAsync).GetAwaiter().GetResult(); }
+    }
+
+    private static int EssaiAchats(Fenetre f, List<string> rapport, System.Diagnostics.Stopwatch t, string racine, string ou, double max, string[] voulu)
+    {
         if (ou == "waystones")
         {
             Task.Run(() => f.EssaiWaystonesAsync(max, rapport.Add)).GetAwaiter().GetResult();

@@ -82,10 +82,11 @@ public sealed partial class Stuff(Calculs calculs)
         var cles = type.Lignes.Where(l => choix.ContainsKey(l.Stat)).Select(l => Cle(l.Ecrire(1))).ToHashSet();
         bool resistances = choix.Keys.Any(k => k == "pseudo.pseudo_total_elemental_resistance");
         var offres = new List<OffreStuff>();
+        Taux.Verifier(annonces.Values);
         foreach (var a in annonces.Values)
         {
             string[] t = [.. a["item"]!.GetValue<string>().Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(x => Balise().Replace(x, ""))];
-            double ex = a["exalted"]?.GetValue<double>() ?? 0;
+            double ex = Taux.Exalts(a);
             if (ex <= 0 || ex > budget * 1.02) continue;
             string rarete = t[0].Replace("Rarity:", "").Trim();
             bool deuxNoms = rarete.Equals("Rare", StringComparison.OrdinalIgnoreCase) || rarete.Equals("Unique", StringComparison.OrdinalIgnoreCase);

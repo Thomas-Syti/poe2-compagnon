@@ -103,7 +103,7 @@ public sealed class ModuleBases(Services s) : ModuleInfobulle(s)
                     ["sort"] = new JsonObject { ["price"] = "asc" },
                 },
             }, 120);
-            decimal[] prix = [.. (r["listings"]?.AsArray() ?? []).Select(l => l?["exalted"]?.GetValue<decimal>() ?? 0).Where(p => p > 0).Order()];
+            decimal[] prix = [.. (r["listings"]?.AsArray() ?? []).Select(l => l is null ? 0 : (decimal)Taux.Exalts(l)).Where(p => p > 0).Order()];
             if (prix.Length < 3) return null;
             // Les deux ou trois premières annonces sont souvent des erreurs ou des appâts.
             var cours = new Cours(prix[prix.Length / 2], prix[prix.Length / 5], prix[^1]);

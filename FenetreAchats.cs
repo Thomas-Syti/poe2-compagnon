@@ -73,7 +73,7 @@ public sealed partial class Fenetre
             BoutonsChercher(() => _ = ChercherTablettesAsync(), PageTablettes)));
         if (tablettesVues is not { } vues) return;
         if (vues.Length == 0) { pile.Children.Add(Carte("Résultat", T("Aucune tablette pleine avec ces lignes à ce prix. Montez le budget, ou baissez le nombre de bonnes lignes.", 16))); return; }
-        var liste = new StackPanel { Children = { T("★ = recommandé. En vert : les lignes que vous avez cochées.", 13, Doux), T($"{tablettes.Vues} annonces lues, {typeCherche}, toutes avec leurs 10 utilisations. En haut, les lignes les plus fortes pour leur prix.{(tablettes.Cachees > 0 ? $" {tablettes.Cachees} cachées : une autre, pas plus chère, a des lignes au moins aussi fortes." : "")}", 14) } };
+        var liste = new StackPanel { Children = { T("★ = recommandé. En vert : les lignes que vous avez cochées.", 13, Doux), T($"{tablettes.Vues} annonces lues, {typeCherche}, toutes avec leurs 10 utilisations. En haut, les lignes les plus fortes pour leur prix.", 14) } };
         foreach (var o in vues)
         {
             var g = new Grid { Margin = new(8, 7, 4, 8) };
