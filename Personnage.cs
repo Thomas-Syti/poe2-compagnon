@@ -67,7 +67,8 @@ public sealed partial class Personnage(Calculs calculs)
     // chiffres au repos ne décrivent rien de réel. Ne change rien au build.
     // Un personnage importé par son code garde ses propres réglages : le joueur les a choisis dans Path of Building.
     public static JsonObject Combat => Calculs.Compte ? new() { ["useFrenzyCharges"] = true, ["multiplierRage"] = 100 } : [];
-    private static readonly string[] Essayes = [.. Suivis.Select(s => s.Cle), "Evasion", "FireResistTotal", "ColdResistTotal", "LightningResistTotal", "ChaosResistTotal", "ReqStr", "ReqDex", "ReqInt"];
+    private static readonly string[] Essayes = [.. Suivis.Select(s => s.Cle), "Evasion", "FireResistTotal", "ColdResistTotal", "LightningResistTotal", "ChaosResistTotal", "ReqStr", "ReqDex", "ReqInt",
+        "FireMaximumHitTaken", "ColdMaximumHitTaken", "LightningMaximumHitTaken", "ChaosMaximumHitTaken", "EnergyShield", "SpiritUnreserved", "ManaRegenRecovery", "ManaLeechGainRate"];
     private Dictionary<string, double> reperes = [];
     public bool EnCombat { get; private set; }
     public double AuRepos { get; private set; } // DPS sans Charges ni Rage
@@ -211,6 +212,21 @@ public sealed partial class Personnage(Calculs calculs)
             Ecarts(c => D(c, "before"), c => D(c, "after")), [.. r["unmetRequirements"]?.AsArray().Select(m => Manque(m!.GetValue<string>(), a => D("Req" + a, "after") - D(a, "after"))) ?? []]) { Valeurs = Essayes.ToDictionary(c => c, c => (D(c, "before"), D(c, "after"))) };
     }
 
+    // Le gain de DPS face à un ennemi qui a cette Chaos Resistance, en % : le moteur la suppose à 0.
+    public async Task<double> DpsFaceAuChaosAsync(string place, string texte, bool reprendre, int resistance)
+    {
+        async Task<double> Dps(JsonObject? equip)
+        {
+            JsonObject config = Combat;
+            config["enemyChaosResist"] = resistance;
+            var d = new JsonObject { ["config"] = config, ["fields"] = new JsonArray("TotalDPS") };
+            if (equip is not null) d["equip"] = equip;
+            return (await calculs.AppelerAsync("simulate", d))["values"]!["TotalDPS"]!["after"]!.GetValue<double>();
+        }
+        double avant = await Dps(null);
+        return avant > 0 ? (await Dps(new JsonObject { ["slot"] = place, ["text"] = texte, ["copyAugments"] = reprendre }) / avant - 1) * 100 : 0;
+    }
+
     // Plusieurs pièces ensemble : posées pour de bon dans le moteur, mesurées, puis le build est rouvert tel
     // qu'il était sur le disque. Rien n'est enregistré.
     public Task<Dictionary<string, (double Avant, double Apres)>[]> EssayerEnsembleAsync(IReadOnlyList<(string Place, string Texte)[]> ensembles) => calculs.SeulAsync(async () =>
@@ -220,7 +236,7 @@ public sealed partial class Personnage(Calculs calculs)
         if (etat["unsaved"]?.GetValue<bool>() == true) await calculs.AppelerAsync("build_save");
         async Task<Dictionary<string, double>> Mesurer()
         {
-            var d = new JsonObject { ["fields"] = new JsonArray([.. Essayes.Concat(["SpiritUnreserved", "FireMaximumHitTaken", "ColdMaximumHitTaken", "LightningMaximumHitTaken", "ChaosMaximumHitTaken"]).Select(c => (JsonNode)c)]) };
+            var d = new JsonObject { ["fields"] = new JsonArray([.. Essayes.Select(c => (JsonNode)c)]) };
             if (Combat.Count > 0) d["config"] = Combat;
             return (await SimulerAsync(calculs, d))["values"]!.AsObject().Where(x => x.Value?["after"] is JsonValue j && j.TryGetValue<double>(out _)).ToDictionary(x => x.Key, x => x.Value!["after"]!.GetValue<double>());
         }

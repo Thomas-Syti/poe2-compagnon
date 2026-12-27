@@ -10,6 +10,8 @@ public sealed record Besoins(string Place, TypeStuff Type, Besoin[] Lignes, (str
 {
     private const string Portable = "garde votre équipement portable";
     public bool Arme => Type.Groupe == "Armes";
+    // « +# to Level of all ... Skills », celles qui servent à ce personnage.
+    public Besoin[] LignesNiveaux => [.. Lignes.Where(l => l.Ligne.Texte.StartsWith("# to Level of all"))];
 
     // Les choix du joueur : lignes exigées, base exigée, filtres du site, niveau.
     public (string Stat, double? Mini, double? Maxi)[] Exigences { get; init; } = []; // toutes obligatoires
@@ -20,6 +22,12 @@ public sealed record Besoins(string Place, TypeStuff Type, Besoin[] Lignes, (str
     public Stuff.Plus? Plus { get; init; }
     public int Niveau { get; init; }
 
+    // Reconnaît une ligne sur un objet, avec ses nombres.
+    private readonly Dictionary<string, Regex> motifs = [];
+    public Regex Motif(LigneStuff l) => motifs.TryGetValue(l.Stat, out var m) ? m : motifs[l.Stat] = new(@"^\+?" + Regex.Escape(l.Texte.Replace(" (Local)", "").Replace(" (Jewel)", "")).Replace(@"\#", @"\+?(\d+(?:\.\d+)?)") + "$", RegexOptions.IgnoreCase);
+
+    public (string Cle, double Max)[] Portables { get; init; } = []; // str, dex, int : au-delà, il ne pourrait pas la porter
+
     // Les attributs qui manqueraient sans cette pièce, en nombres.
     public (string Nom, double Mini)[] AttributsMini => [.. Attributs.Select(a => Regex.Match(a, @"(\d+) de (Strength|Dexterity|Intelligence)")).Where(m => m.Success).GroupBy(m => m.Groups[2].Value).Select(g => (g.Key, g.Max(m => double.Parse(m.Groups[1].Value))))];
 
@@ -28,7 +36,7 @@ public sealed record Besoins(string Place, TypeStuff Type, Besoin[] Lignes, (str
     public (string Cle, string Nom, double Mini, bool Office, string Aide)[] AGarder =>
     [
         .. Resistances.Select(r => (r.Nom, $"{r.Nom} Resistance", r.Mini, r.Mini - Math.Max(0, r.Max - r.Actuelle) >= 10, $"Au moins {r.Mini:0} % ici pour {(r.Actuelle >= r.Max ? "rester" : "arriver")} à {r.Max:0} %. Vous êtes à {r.Actuelle:0} %.")),
-        .. AttributsMini.Select(a => (a.Nom, a.Nom, a.Mini, true, Attributs.First(x => x.Contains(a.Nom)) + " sans elle.")),
+        .. AttributsMini.Select(a => (a.Nom, a.Nom, Math.Max(1, a.Mini - 5 * Points.PointsAcceptes), true, Attributs.First(x => x.Contains(a.Nom)) + $" sans elle. {Points.PointsAcceptes} points d'arbre au plus feraient le reste.")),
         .. Defense is { } d ? new[] { ("Defense", $"Base avec {d.Nom}", d.Mini, !Calculs.Compte, "Le total écrit sur la pièce. C'est ce qui vous protège le mieux à cette place.") } : [],
     ];
 
@@ -57,7 +65,8 @@ public sealed record Besoins(string Place, TypeStuff Type, Besoin[] Lignes, (str
     public LigneStuff[] Ajoutees(ChoixPerso c) => [.. c.Ajouts.Where(a => Lignes.All(l => l.Ligne.Stat != a)).Select(a => Stuff.Ligne(Type, a)).OfType<LigneStuff>()];
 
     // La recherche pondérée : les meilleures pour ce personnage en premier, dans son budget.
-    public JsonObject Requete(double budget, int niveau, bool defense, string? tri = null, double exigence = 0)
+    // mini : seulement au-dessus de ce prix. niveaux : seulement avec des niveaux de compétences en plus.
+    public JsonObject Requete(double budget, int niveau, bool defense, string? tri = null, double exigence = 0, double mini = 0, bool niveaux = false)
     {
         // Ouvert par un lien, le site oublie le tri et range par prix : on lui demande donc une note minimum,
         // une part de ce que vaut une pièce avec les quatre meilleures lignes à leur valeur courante.
@@ -67,6 +76,13 @@ public sealed record Besoins(string Place, TypeStuff Type, Besoin[] Lignes, (str
         Besoin[] lignes = [.. Lignes.Select(l => l.Poids * l.Valeur > haut ? l with { Poids = Math.Round(haut / l.Valeur, 2) } : l)];
         double note = exigence > 0 ? Math.Round(exigence * (autres.Length > 0 ? autres.Take(4).Sum() : haut)) : 1;
         var f = Stuff.Filtres(Type.Site, budget, Niveau > 0 ? Niveau : niveau, Plus);
+        if (mini > 0 && f["trade_filters"]!["filters"]!["price"] is JsonObject prix) prix["min"] = Math.Max(Math.Round(mini), prix["min"]?.GetValue<double>() ?? 0);
+        if (Portables.Length > 0)
+        {
+            // Les bornes du joueur passent avant.
+            if (f["req_filters"]?["filters"] is not JsonObject port) f["req_filters"] = new JsonObject { ["filters"] = port = [] };
+            foreach (var (cle, max) in Portables) if (!port.ContainsKey(cle)) port[cle] = new JsonObject { ["max"] = max };
+        }
         if ((defense || DefenseExigee) && Defense is { } d) Stuff.Chiffrer(f, new JsonObject { [d.Cle] = new JsonObject { ["min"] = d.Mini } });
         var poids = new JsonObject { ["type"] = "weight", ["value"] = new JsonObject { ["min"] = Math.Max(1, note) }, ["filters"] = new JsonArray([.. lignes.Select(l => (JsonNode)new JsonObject { ["id"] = l.Ligne.Stat, ["value"] = new JsonObject { ["weight"] = l.Poids } })]) };
         var groupes = new JsonArray();
@@ -76,6 +92,7 @@ public sealed record Besoins(string Place, TypeStuff Type, Besoin[] Lignes, (str
         if (toutes.Length > 0 || lignes.Length == 0) groupes.Add(new JsonObject { ["type"] = "and", ["filters"] = new JsonArray([.. toutes.Select(F)]) });
         if (Manque > 0) groupes.Add(new JsonObject { ["type"] = "count", ["value"] = new JsonObject { ["min"] = Voulues.Length - Manque }, ["filters"] = new JsonArray([.. Voulues.Select(F)]) });
         if (Refus.Length > 0) groupes.Add(new JsonObject { ["type"] = "not", ["filters"] = new JsonArray([.. Refus.Select(x => (JsonNode)new JsonObject { ["id"] = x })]) });
+        if (niveaux) groupes.Add(new JsonObject { ["type"] = "count", ["value"] = new JsonObject { ["min"] = 1 }, ["filters"] = new JsonArray([.. LignesNiveaux.Select(l => (JsonNode)new JsonObject { ["id"] = l.Ligne.Stat })]) });
         if (lignes.Length == 0) (tri, exigence) = ("price", 1);
         return Stuff.Demande(groupes, f, tri ?? (exigence > 0 ? "price" : "statgroup.0"), exigence > 0 ? "asc" : "desc", Plus?.Filtres.Nom);
     }
@@ -94,6 +111,9 @@ public sealed record Besoins(string Place, TypeStuff Type, Besoin[] Lignes, (str
         bool arme = type.Groupe == "Armes";
         string socle = await SocleAsync(calculs, type, piece, arme);
         var vide = await perso.EssayerAsync(place, socle, false);
+        // Une arme garde ses lignes pour le calcul : ce que ses attributs permettent de porter se mesure sans eux.
+        string[] sans = arme ? [.. socle.Split('\n').Where(l => !Attribut().IsMatch(l))] : [];
+        var nu = arme && sans.Length < socle.Split('\n').Length ? await perso.EssayerAsync(place, string.Join("\n", sans), false) : vide;
         double V(Comparaison c, string cle) => c.Valeurs.GetValueOrDefault(cle).Apres;
         (double Gain, string Effets) Peser(Comparaison c)
         {
@@ -151,7 +171,7 @@ public sealed record Besoins(string Place, TypeStuff Type, Besoin[] Lignes, (str
                 catch (ErreurCalcul) { }
             }
         }
-        return new(place, type, lignes, [.. resistances], [.. vide.Manques.Distinct()], defense, lignes.Any(l => l.Ligne.Texte.Contains("Physical Damage") && l.Gain > 0));
+        return new(place, type, lignes, [.. resistances], [.. nu.Manques.Distinct()], defense, lignes.Any(l => l.Ligne.Texte.Contains("Physical Damage") && l.Gain > 0));
     }
 
     // Le texte de la pièce portée, sans ses lignes ; runes, qualité et implicites restent. Une arme garde
@@ -167,5 +187,6 @@ public sealed record Besoins(string Place, TypeStuff Type, Besoin[] Lignes, (str
         return string.Join("\n", ["Rarity: RARE", "Essai", piece.Base, .. l.Take(Math.Max(i, 0)).Where(x => Entete().IsMatch(x)), $"Implicits: {n}", .. l.Skip(i + 1).Take(n)]);
     }
 
+    private static Regex Attribut() => new(@"^(\{[^}]*\})*\+?\d+ to (.*(Strength|Dexterity|Intelligence)|all Attributes)");
     private static Regex Entete() => new(@"^(Quality|Sockets|Rune|LevelReq|Charm Slots|Item Level): ?");
 }

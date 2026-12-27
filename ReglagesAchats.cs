@@ -5,10 +5,18 @@ public sealed partial record Reglages
     // Page Achats : les derniers choix.
     public string AchatsOnglet { get; init; } = "Équipement";
     public bool AchatsPerso { get; init; } = true; // l'outil calcule les lignes ; faux : cases à cocher
-    public decimal Budget { get; init; } = 2;
+    public decimal Budget { get; init; } = 2; // point de départ d'une page qui n'a pas encore le sien
     public string Devise { get; init; } = "divine";
+    public Dictionary<string, BudgetGarde> Budgets { get; init; } = []; // Équipement, Investir, Waystones, ou un type de tablette ; « Tablettes » : le dernier écrit pour une tablette
+    public BudgetGarde BudgetPour(string cle) => Budgets.TryGetValue(cle, out var b) || cle.EndsWith(" Tablet") && Budgets.TryGetValue("Tablettes", out b) ? b! : new(Budget, Devise);
+    public Reglages AvecBudget(string cle, BudgetGarde b)
+    {
+        var d = new Dictionary<string, BudgetGarde>(Budgets) { [cle] = b };
+        if (cle.EndsWith(" Tablet")) d["Tablettes"] = b;
+        return this with { Budgets = d };
+    }
     public string TabletteType { get; init; } = "Abyss Tablet";
-    public int TabletteLignes { get; init; } = 2;
+    public Dictionary<string, int> TabletteMinimum { get; init; } = []; // par type : bonnes lignes au moins
     public string PlaceAchat { get; init; } = "Amulet";
     public string QualiteAchat { get; init; } = "Bonnes"; // sans compte : à quel point les pièces doivent convenir
     public string StuffPiece { get; init; } = "Helmet";
@@ -22,6 +30,8 @@ public sealed partial record Reglages
     public string[] InvestirSans { get; init; } = []; // places laissées de côté par la page Investir
     public RechercheGardee[] RecherchesGardees { get; init; } = [];
 }
+
+public sealed record BudgetGarde(decimal Somme, string Devise);
 
 // Les filtres du site qui valent pour toute la pièce : identifiant du site -> minimum et maximum, ou choix.
 public sealed record FiltresAchat

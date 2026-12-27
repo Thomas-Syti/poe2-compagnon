@@ -24,15 +24,26 @@ public sealed partial class Fenetre
     private readonly Waystones waystones;
     private OffreWaystone[]? waystonesVues;
     private string typeTablette { get => reglages.TabletteType; set => Changer(reglages with { TabletteType = value }); }
-    private int auMoins { get => reglages.TabletteLignes; set => Changer(reglages with { TabletteLignes = value }); }
+    // Deux au départ : la rareté laisse quatre lignes, et le tri par valeur fait passer les plus fortes devant.
+    private int auMoins { get => reglages.TabletteMinimum.GetValueOrDefault(typeTablette, 2); set => Changer(reglages with { TabletteMinimum = new(reglages.TabletteMinimum) { [typeTablette] = value } }); }
     private readonly Dictionary<string, HashSet<string>> lignesVoulues = [];
     private OffreTablette[]? tablettesVues;
     private string typeCherche = "";
     private readonly Tablettes tablettes;
 
     private HashSet<string> Voulues(string type) => lignesVoulues.TryGetValue(type, out var v) ? v : lignesVoulues[type] =
-        // Vos derniers choix ; sinon les lignes recherchées, sauf les waystones, que le joueur a en trop.
-        reglages.LignesTablettes.TryGetValue(type, out var gardees) ? [.. gardees] : [.. Tablettes.Lignes(type).Where(l => l.Bonne && !l.Texte.Contains("Waystones")).Select(l => l.Stat)];
+        // Vos derniers choix ; sinon les lignes conseillées.
+        reglages.LignesTablettes.TryGetValue(type, out var gardees) ? [.. gardees] : [.. Tablettes.Lignes(type).Where(l => l.Bonne).Select(l => l.Stat)];
+
+    // Une étoile devant les lignes recommandées, cochées ou non.
+    private static FrameworkElement CaseTablette(LigneTablette l, bool cochee, Action<bool> change)
+    {
+        var etoile = T(l.Bonne ? "★" : "", 15, OrVif);
+        (etoile.Width, etoile.VerticalAlignment, etoile.Margin) = (18, VerticalAlignment.Center, new(0, 5, 0, 0));
+        DockPanel.SetDock(etoile, Dock.Left);
+        return new DockPanel { Children = { etoile, Case(l.Texte, "", cochee, change) } };
+    }
+    private static TextBlock Legende() => T("★ = recommandé", 14, OrVif);
 
     private void RemplirTablettes(StackPanel pile)
     {
@@ -43,7 +54,7 @@ public sealed partial class Fenetre
         // Les recherchées et celles cochées ; les autres sur demande, la liste est longue.
         foreach (var l in Tablettes.Lignes(typeTablette).Where(l => toutesLignes || l.Bonne || voulues.Contains(l.Stat)))
         {
-            var c = Case(l.Texte, "", voulues.Contains(l.Stat), v =>
+            var c = CaseTablette(l, voulues.Contains(l.Stat), v =>
             {
                 if (v) voulues.Add(l.Stat); else voulues.Remove(l.Stat);
                 Changer(reglages with { LignesTablettes = new(reglages.LignesTablettes) { [typeTablette] = [.. voulues] } });
@@ -55,20 +66,27 @@ public sealed partial class Fenetre
             ? $"Prix courant d'une {typeTablette} rare, toutes lignes confondues : {Conseil.Ecrire(new Poe2Pricer.Core.Market.Price(u.Divine, livre.ExaltedPerDivine, u.Annonces, "") { ChaosPerDivine = livre.ChaosPerDivine })}." : "";
         pile.Children.Add(Carte("Votre demande",
             Mot("Type de tablette"), Choix(Tablettes.Types, typeTablette, v => { typeTablette = v; Aller("Achats"); }), T(cours, 13.5, Doux),
-            DeuxColonnes(new StackPanel { Children = { Mot("Budget au plus"), ChampBudget() } }, new StackPanel { Children = { Mot("Bonnes lignes au moins"), Choix(["1", "2", "3"], auMoins.ToString(), v => auMoins = int.Parse(v)) } }),
-            Mot($"Lignes propres à {typeTablette}"), propres, Mot("Lignes communes à toutes"), communes,
-            Case("Montrer toutes les lignes possibles", "Cochées d'office : celles que les joueurs recherchent.", toutesLignes, v => { toutesLignes = v; Aller("Achats"); }),
+            DeuxColonnes(new StackPanel { Children = { Mot("Budget au plus"), ChampBudget() } }, new StackPanel { Children = { Mot("Bonnes lignes au moins"), Choix(["1", "2", "3", "4"], auMoins.ToString(), v => auMoins = int.Parse(v)) } }),
+            Legende(), propres.Children.Count > 0 ? new StackPanel { Children = { Mot($"Lignes propres à {typeTablette}"), propres } } : new StackPanel(), Mot("Lignes communes à toutes"), communes,
+            Bouton("Revenir aux recommandés", () => { lignesVoulues.Remove(typeTablette); Changer(reglages with { LignesTablettes = new(reglages.LignesTablettes.Where(x => x.Key != typeTablette)) }); Aller("Achats"); }, true),
+            Case("Montrer toutes les lignes possibles", "Cochées d'office : celles que les guides de la 1.0 mettent en tête.", toutesLignes, v => { toutesLignes = v; Aller("Achats"); }),
             BoutonsChercher(() => _ = ChercherTablettesAsync(), PageTablettes)));
         if (tablettesVues is not { } vues) return;
         if (vues.Length == 0) { pile.Children.Add(Carte("Résultat", T("Aucune tablette pleine avec ces lignes à ce prix. Montez le budget, ou baissez le nombre de bonnes lignes.", 16))); return; }
-        var liste = new StackPanel { Children = { T($"{tablettes.Vues} annonces lues, {typeCherche}, toutes avec leurs 10 utilisations. En haut, le meilleur rapport entre bonnes lignes et prix.", 14) } };
+        var liste = new StackPanel { Children = { T("★ = recommandé. En vert : les lignes que vous avez cochées.", 13, Doux), T($"{tablettes.Vues} annonces lues, {typeCherche}, toutes avec leurs 10 utilisations. En haut, les lignes les plus fortes pour leur prix.{(tablettes.Cachees > 0 ? $" {tablettes.Cachees} cachées : une autre, pas plus chère, a des lignes au moins aussi fortes." : "")}", 14) } };
         foreach (var o in vues)
         {
             var g = new Grid { Margin = new(8, 7, 4, 8) };
             foreach (var l in new[] { new GridLength(170), new GridLength(1, GridUnitType.Star), GridLength.Auto }) g.ColumnDefinitions.Add(new() { Width = l });
             var nom = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { T(o.Prix, 18, OrVif, true), T(o.Nom, 13.5, o.Rarete == "MAGIC" ? Magique : Rare), T($"{o.Vendeur}, {o.Age}", 12, Doux) } };
             var mods = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new(6, 0, 10, 0) };
-            foreach (var (texte, bonne) in o.Lignes) mods.Children.Add(T((bonne ? "★ " : "    ") + texte, 13.5, bonne ? Vert : Doux));
+            foreach (var (texte, voulue, conseillee) in o.Lignes)
+            {
+                var m = T("", 13.5, voulue ? Vert : Doux);
+                m.Inlines.Add(new System.Windows.Documents.Run(conseillee ? "★ " : "    ") { Foreground = OrVif });
+                m.Inlines.Add(texte);
+                mods.Children.Add(m);
+            }
             var aller = Bouton("Aller chez le vendeur", () => ChezVendeur(o.Adresse), true);
             (aller.VerticalAlignment, aller.Margin) = (VerticalAlignment.Center, new(0));
             Grid.SetColumn(mods, 1);
@@ -92,10 +110,18 @@ public sealed partial class Fenetre
 
     private string? PageWaystones() => BudgetExalts() is { } max && LigueSite() is { } l ? Waystones.Page(l, reglages.WaystoneTier == 16 ? 16 : 15, reglages.WaystoneMinis, reglages.WaystoneRetours, reglages.WaystoneSauf, max) : null;
 
+    // Autant de lignes cochées que de bonnes lignes demandées, au moins.
+    private bool Assez(int cochees)
+    {
+        if (cochees >= auMoins) return true;
+        Dire(cochees == 0 ? "Cochez au moins une ligne." : $"Vous demandez {auMoins} bonnes lignes, mais {cochees} {(cochees > 1 ? "sont cochées" : "est cochée")} : cochez-en d'autres, ou demandez-en moins.");
+        return false;
+    }
+
     private string? PageTablettes()
     {
         var lignes = Tablettes.Lignes(typeTablette).Where(l => Voulues(typeTablette).Contains(l.Stat)).ToArray();
-        if (lignes.Length == 0) { Dire("Cochez au moins une ligne."); return null; }
+        if (!Assez(lignes.Length)) return null;
         return BudgetExalts() is { } max && LigueSite() is { } l ? Tablettes.Page(l, typeTablette, lignes, auMoins, max) : null;
     }
 
@@ -164,7 +190,7 @@ public sealed partial class Fenetre
         if (BudgetExalts() is not { } max) return;
         string type = typeTablette;
         var lignes = Tablettes.Lignes(type).Where(l => Voulues(type).Contains(l.Stat)).ToArray();
-        if (lignes.Length == 0) { Dire("Cochez au moins une ligne."); return; }
+        if (!Assez(lignes.Length)) return;
         achatsEnCours = true;
         Aller("Achats");
         try
@@ -180,11 +206,55 @@ public sealed partial class Fenetre
         finally { achatsEnCours = false; if (courante == "Achats") Aller("Achats"); }
     }
 
+    public void EssaiPageTablettes(string type) { (enTablettes, typeTablette) = (true, type); Aller("Achats"); }
+
+    // Essai : chaque type garde son budget, sa monnaie, ses lignes et son minimum, après avoir fermé et rouvert.
+    public static string[] EssaiReglagesTablettes()
+    {
+        var avant = Reglages.Lire();
+        var dits = new List<string>();
+        void V(string nom, bool ok) => dits.Add((ok ? "bon  " : "FAUX ") + "réglages : " + nom);
+        try
+        {
+            new Reglages { Budget = 5, Devise = "chaos", LignesTablettes = new() { ["Ritual Tablet"] = ["ancienne"] } }.Ecrire();
+            var f = new Fenetre();
+            V("premier lancement : ses valeurs, ses anciens choix gardés de côté", f.reglages.BudgetPour("Ritual Tablet") == new BudgetGarde(5, "chaos") && f.reglages.LignesTablettes.Count == 0 && f.reglages.LignesTablettesAvant.ContainsKey("Ritual Tablet"));
+            string[] Conseillees(string t) => [.. Tablettes.Lignes(t).Where(l => l.Bonne).Select(l => l.Stat)];
+            V("recommandées cochées d'office", Tablettes.Types.All(t => f.Voulues(t).SetEquals(Conseillees(t))));
+            f.EssaiPageTablettes("Ritual Tablet");
+            (f.budget, f.devise, f.auMoins) = (7, "exalted", 3);
+            string otee = Conseillees("Ritual Tablet")[0], mise = Tablettes.Lignes("Ritual Tablet").First(l => !l.Bonne).Stat;
+            f.Voulues("Ritual Tablet").Remove(otee);
+            f.Voulues("Ritual Tablet").Add(mise);
+            f.Changer(f.reglages with { LignesTablettes = new(f.reglages.LignesTablettes) { ["Ritual Tablet"] = [.. f.Voulues("Ritual Tablet")] } });
+            f.EssaiPageTablettes("Overseer Tablet");
+            V("un type nouveau reprend le dernier budget de tablette", (f.budget, f.devise) == (7m, "exalted"));
+            (f.budget, f.devise, f.auMoins) = (2, "divine", 1);
+            f.enWaystones = true;
+            (f.budget, f.devise) = (9, "chaos");
+            f.reglages.AvecBudget("Équipement", new(40, "divine")).Ecrire();
+            var g = new Fenetre();
+            var r = g.reglages;
+            V("budgets par type et par page", r.BudgetPour("Ritual Tablet") == new BudgetGarde(7, "exalted") && r.BudgetPour("Overseer Tablet") == new BudgetGarde(2, "divine") && r.BudgetPour("Waystones") == new BudgetGarde(9, "chaos") && r.BudgetPour("Équipement") == new BudgetGarde(40, "divine") && r.BudgetPour("Investir") == new BudgetGarde(5, "chaos"));
+            V("lignes changées par le joueur", !g.Voulues("Ritual Tablet").Contains(otee) && g.Voulues("Ritual Tablet").Contains(mise) && g.Voulues("Overseer Tablet").SetEquals(Conseillees("Overseer Tablet")));
+            f.enTablettes = true;
+            f.typeTablette = "Overseer Tablet";
+            f.auMoins = 4;
+            f.lignesVoulues["Overseer Tablet"] = [.. Conseillees("Overseer Tablet").Take(3)];
+            V("4 demandées, 3 cochées : dit et refusé", !f.Assez(3) && f.message.Text.Contains("3 sont cochées") && f.Assez(4));
+            V("lien du site : 4 lignes", Uri.UnescapeDataString(Tablettes.Page("L", "Overseer Tablet", [.. Tablettes.Lignes("Overseer Tablet").Where(l => l.Bonne)], 4, 100)).Contains("\"count\",\"value\":{\"min\":4}"));
+            V("flèches du budget", new[] { ("chaos", 5m, 6m, 4m), ("chaos", 20m, 25m, 19m), ("chaos", 1m, 2m, 1m), ("exalted", 10m, 15m, 9m), ("exalted", 100m, 110m, 95m), ("divine", 0.5m, 1m, 0.5m), ("divine", 5m, 6m, 4.5m), ("chaos", 7.3m, 8m, 7m) }.All(x => PasBudget(x.Item1, x.Item2, 1) == x.Item3 && PasBudget(x.Item1, x.Item2, -1) == x.Item4));
+            V("minimum par type", r.TabletteMinimum["Ritual Tablet"] == 3 && r.TabletteMinimum["Overseer Tablet"] == 1);
+        }
+        finally { avant.Ecrire(); }
+        return [.. dits];
+    }
+
     public async Task EssaiTablettesAsync(string type, int n, double max, Action<string> dit)
     {
         (enTablettes, typeTablette, typeCherche, auMoins) = (true, type, type, n);
         tablettesVues = await tablettes.ChercherAsync(type, [.. Tablettes.Lignes(type).Where(l => l.Bonne)], n, max, dit);
-        foreach (var o in tablettesVues) dit($"{o.Prix} {o.Vendeur} note {o.Note:0.0} {string.Join(" | ", o.Lignes.Select(l => (l.Bonne ? "*" : "") + l.Texte))}");
+        foreach (var o in tablettesVues) dit($"{o.Prix} = {o.Exalts:0} ex {o.Vendeur} note {o.Note:0.0} {string.Join(" | ", o.Lignes.Select(l => (l.Voulue ? "*" : "") + l.Texte))}");
         foreach (var o in tablettesVues.Take(4)) dit(o.Adresse);
     }
 
@@ -565,8 +635,7 @@ public sealed partial class Fenetre
             var ligne = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(0, 0, 10, 0) };
             ligne.Children.Add(Bouton($"{g.Nom} ({g.Piece})", () =>
             {
-                (budget, devise) = (g.Budget, g.Devise);
-                Changer(reglages with { StuffPiece = g.Piece, StuffLignes = new(reglages.StuffLignes) { [g.Piece] = new(g.Lignes) }, StuffManque = g.Manque, StuffNiveau = g.Niveau, StuffNom = g.Objet, AchatFiltres = g.Filtres, Budget = g.Budget, Devise = g.Devise });
+                                Changer((reglages with { StuffPiece = g.Piece, StuffLignes = new(reglages.StuffLignes) { [g.Piece] = new(g.Lignes) }, StuffManque = g.Manque, StuffNiveau = g.Niveau, StuffNom = g.Objet, AchatFiltres = g.Filtres }).AvecBudget("Équipement", new(g.Budget, g.Devise)));
                 Aller("Achats");
             }, true));
             ligne.Children.Add(Bouton("✕", () => { Changer(reglages with { RecherchesGardees = [.. reglages.RecherchesGardees.Where(x => x != g)] }); Aller("Achats"); }, true));
@@ -607,126 +676,6 @@ public sealed partial class Fenetre
         finally { calculEnCours = false; if (courante == "Achats") Aller("Achats"); }
     }
 
-    // Une ligne par annonce, une colonne par chiffre : l'écart en grand, le résultat en petit.
-    // toutes : une annonce par pièce de l'équipement (page Investir).
-    private FrameworkElement Tableau(Offre[] offres, bool toutes)
-    {
-        Personnage.Piece? Portee(Offre o) => pieces.FirstOrDefault(p => p.Place == o.Essai.Place);
-        bool runes = offres.Any(o => o.AvecRunes is not null);
-        Comparaison C(Offre o) => avecRunes && o.AvecRunes is { } r ? r : o.Essai;
-        (double Avant, double Apres) Val(Offre o, string cle) => cle == "Rarity" ? (o.RarityActuelle, o.Rarity) : C(o).Valeurs.GetValueOrDefault(cle);
-        (string Titre, string Cle, bool Pourcent)[] colonnes =
-        [
-            ("DPS", "TotalDPS", true), ("Effective HP", "TotalEHP", true), ("Life", "Life", false), ("Mana", "Mana", false), ("Armour", "Armour", false), ("Evasion", "Evasion", false), ("Physical Max Hit", "PhysicalMaximumHitTaken", true),
-            ("Fire", "FireResistTotal", false), ("Cold", "ColdResistTotal", false), ("Light- ning", "LightningResistTotal", false), ("Chaos", "ChaosResistTotal", false), ("Item Rarity", "Rarity", false),
-        ];
-        double Ecart(Offre o, string cle) { var (a, b) = Val(o, cle); return b - a; }
-        IEnumerable<Offre> liste = tri switch { "" => toutes ? offres.OrderByDescending(o => o.Note > 0 ? Achats.Avantage(o) : o.Note - 1000) : offres, "Prix" => offres.OrderBy(o => o.Exalts), _ => offres.OrderByDescending(o => Ecart(o, tri)) };
-        var tout = new StackPanel();
-
-        Grid Rang(UIElement premier, IEnumerable<UIElement> cases)
-        {
-            var g = new Grid();
-            g.ColumnDefinitions.Add(new());
-            g.Children.Add(premier);
-            int i = 1;
-            foreach (var c in cases)
-            {
-                g.ColumnDefinitions.Add(new() { Width = new(56) });
-                Grid.SetColumn(c, i++);
-                g.Children.Add(c);
-            }
-            return g;
-        }
-        StackPanel Double(string haut, Brush c, string bas)
-        {
-            var p = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { T(haut, 14, c, true), T(bas, 12, Doux) } };
-            foreach (TextBlock t in p.Children) (t.HorizontalAlignment, t.TextAlignment) = (HorizontalAlignment.Center, TextAlignment.Center);
-            return p;
-        }
-        FrameworkElement Titre(string nom, string cle)
-        {
-            var t = T(nom, 13, tri == cle ? OrVif : Or, tri == cle);
-            (t.TextAlignment, t.VerticalAlignment) = (cle is "" or "Prix" ? TextAlignment.Left : TextAlignment.Center, VerticalAlignment.Bottom);
-            var b = new Border { Background = Brushes.Transparent, Cursor = System.Windows.Input.Cursors.Hand, Child = t, ToolTip = "Trier" };
-            b.MouseLeftButtonUp += (_, _) => { tri = cle; Aller(courante); };
-            return b;
-        }
-
-        // En-têtes : un clic trie.
-        var tris = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Bottom, Children = { Titre("Note", ""), T("   ·   ", 13, Doux), Titre("Prix", "Prix") } };
-        var tete = Rang(tris, colonnes.Select(c => (UIElement)Titre(c.Titre, c.Cle)));
-        tete.Margin = new(10, 0, 4, 6);
-        tout.Children.Add(tete);
-
-        // Première ligne : ce que vous avez aujourd'hui.
-        var modele = offres[0];
-        string Total(string cle, double v) => cle is "Rarity" || cle.EndsWith("ResistTotal") ? $"{v:0} %" : $"{v:#,0}";
-        var vous = Rang(new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { Capitales(toutes ? "Vous aujourd'hui" : "Votre pièce", 15, Or), T(toutes ? "avec votre équipement" : Portee(modele)?.Nom ?? "place vide", 13, Texte) } },
-            colonnes.Select(c => { var t = T(toutes && c.Cle == "Rarity" ? "" : Total(c.Cle, Val(modele, c.Cle).Avant), 13.5, Texte, true); t.HorizontalAlignment = HorizontalAlignment.Center; return (UIElement)t; }));
-        tout.Children.Add(new Border { Background = B(214, 178, 106, 26), BorderBrush = Bronze, BorderThickness = new(0, 1, 0, 1), Padding = new(10, 7, 4, 7), Child = vous });
-
-        var affaire = offres.MaxBy(Achats.Avantage) is { } m && Achats.Avantage(m) > 0 ? m : null;
-        foreach (var o in liste)
-        {
-            double Pct(string cle) { var (x, y) = Val(o, cle); return x == 0 ? 0 : (y - x) / x * 100; }
-            int Sens(double p) => p > 1 ? 1 : p < -1 ? -1 : 0;
-            var (verdict, couleurVerdict) = o.Essai.Manques.Length > 0 ? ("Pas équipable : attributs", Rouge) : (Sens(Pct("TotalDPS")), Sens(Pct("TotalEHP"))) switch
-            {
-                (1, 1) => ("Mieux partout", Vert), (1, 0) => ("Plus de dégâts", Vert), (0, 1) => ("Plus solide", Vert), (1, -1) => ("Plus de dégâts, moins solide", Ambre), (-1, 1) => ("Plus solide, moins de dégâts", Ambre),
-                (-1, 0) => ("Moins de dégâts", Rouge), (0, -1) => ("Moins solide", Rouge), (-1, -1) => ("Moins bon", Rouge), _ => ("Équivalent", Doux),
-            };
-            var nom = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 0, 6, 0) };
-            if (toutes) nom.Children.Add(Capitales(o.Essai.Place, 16, Or));
-            nom.Children.Add(T(o.Nom.Split(", ")[0], 14.5, o.Rarete == "UNIQUE" ? Unique : Rare));
-            nom.Children.Add(T(o.Prix, 15.5, OrVif, true));
-            nom.Children.Add(T(verdict, 12.5, couleurVerdict));
-            if (ReferenceEquals(o, affaire)) nom.Children.Add(T("★ Meilleur gain pour son prix", 12.5, OrVif));
-            if (o.Perdus.Length > 0) nom.Children.Add(T("▼ Perd : " + string.Join(", ", o.Perdus), 12.5, Rouge));
-            if (o.Niveau > perso.Niveau) nom.Children.Add(T($"Niveau {o.Niveau} demandé", 12, Rouge));
-            var cases = colonnes.Select(c =>
-            {
-                var (avant, apres) = Val(o, c.Cle);
-                double e = apres - avant, p = avant == 0 ? 0 : e / Math.Abs(avant) * 100;
-                bool rien = c.Pourcent ? Math.Abs(p) < 0.05 : Math.Abs(e) < 0.5;
-                // Une résistance qui reste au-dessus du maximum n'est pas une perte.
-                bool sansGravite = c.Cle.EndsWith("ResistTotal") && e < 0 && apres >= perso.ResistMax(c.Cle.Replace("ResistTotal", ""));
-                return (UIElement)Double(rien ? "=" : c.Pourcent ? $"{p:+0.0;−0.0} %" : $"{e:+#,0;−#,0}", rien || sansGravite ? Doux : e > 0 ? Vert : Rouge, Total(c.Cle, apres));
-            });
-            var rang = new Border { Background = Brushes.Transparent, BorderBrush = BronzeSombre, BorderThickness = new(0, 0, 0, 1), Padding = new(10, 6, 4, 7), Cursor = System.Windows.Input.Cursors.Hand, Child = Rang(nom, cases) };
-            bool ouvert = ReferenceEquals(o, ouverte);
-            if (ouvert) rang.Background = B(255, 200, 110, 26);
-            rang.MouseEnter += (_, _) => rang.Background = B(255, 200, 110, 26);
-            rang.MouseLeave += (_, _) => rang.Background = ouvert ? B(255, 200, 110, 26) : Brushes.Transparent;
-            rang.MouseLeftButtonUp += (_, _) => { ouverte = ouvert ? null : o; Aller(courante); };
-            tout.Children.Add(rang);
-            if (ouvert) tout.Children.Add(Detail(o, Portee(o)));
-        }
-
-        string dit = toutes ? (offres.Any(o => o.Note > 0) ? "En haut, le meilleur gain pour son prix. Plus bas, les pièces où rien ne bat la vôtre : le compromis le plus proche." : "À ce budget, rien ne bat votre équipement. Voici le compromis le plus proche pour chaque pièce.")
-                + " Remplacez une pièce à la fois, le gain des autres change ensuite un peu."
-            : $"{achats.Essayees} annonces essayées, {offres.Length} affichées."
-            + (offres.Any(o => o.Note > 0) ? "" : " Aucune ne bat votre pièce sur l'ensemble : regardez ce que vous acceptez de perdre.");
-        var intro = new StackPanel { Margin = new(0, 0, 0, 8), Children = { T(dit, 14, Texte), T("En grand : le gain ou la perte. En petit : ce que vous auriez. Cliquez un titre pour trier, une annonce pour la voir à côté de la vôtre."
-            + (offres.Any(o => o.Essai.Place == "Amulet") ? " Amulette comptée avec votre onction actuelle, à refaire." : ""), 13, Doux) } };
-        if (runes) intro.Children.Add(Choix(["Avec mes runes", "Tel que vendu"], avecRunes ? "Avec mes runes" : "Tel que vendu", v => { avecRunes = v == "Avec mes runes"; Aller(courante); }));
-        return Carte(toutes ? "Vos meilleurs achats" : $"Résultats : {placeCherchee}", intro, tout);
-    }
-
-    // L'annonce et la pièce portée côte à côte, avec de quoi la retrouver.
-    private UIElement Detail(Offre o, Personnage.Piece? reference)
-    {
-        var w = new WrapPanel { Margin = new(6, 12, 0, 4) };
-        w.Children.Add(CarteObjet($"annonce de {(o.Age == "" ? "date inconnue" : o.Age)}", o.Nom, o.Rarete, o.Lignes, 290));
-        if (reference is not null) w.Children.Add(CarteObjet("votre pièce", reference.Nom, reference.Rarete, reference.Lignes, 290));
-        var d = new StackPanel { Width = 230, Children = { T(o.Prix, 22, OrVif, true), T($"environ {o.Exalts:#,0} ex", 13, Doux), T($"Vendeur : {o.Vendeur}", 14.5) } };
-        foreach (var m in o.Essai.Manques.Distinct()) d.Children.Add(T("✖ " + m, 14, Rouge));
-        d.Children.Add(Bouton("Copier le vendeur", () => Copier(o.Vendeur, "Nom du vendeur copié."), true));
-        if (o.Lien is { } lien) d.Children.Add(Bouton("Aller chez le vendeur", () => ChezVendeur(lien), true));
-        w.Children.Add(d);
-        return w;
-    }
-
     private async Task AcheterAsync()
     {
         if (achatsEnCours) return;
@@ -748,7 +697,7 @@ public sealed partial class Fenetre
             var piece = pieces.FirstOrDefault(p => p.Place == ou);
             var r = await Task.Run(() => achats.ChercherAsync(ou, max, b, prio, piece, t => Dispatcher.BeginInvoke(() => Dire(t))));
             await Dispatcher.InvokeAsync(() => { });
-            (offres, placeCherchee, tri, ouverte) = (r, ou, "", null);
+            (offres, placeCherchee, tri, ouverte, toutesOffres) = (r, ou, "", null, false);
             Dire("");
         }
         catch (Exception e) when (Prevu(e)) { Dire(e.Message); }

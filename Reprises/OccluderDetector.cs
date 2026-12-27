@@ -40,6 +40,9 @@ public sealed class OccluderDetector : IDisposable
         ("unique", "unique", "unique", 1),
         ("unique", "unique-vaal", "unique-vaal", 2), // un masque rouge de chaque côté
         ("gem", "gem", null, 1),
+        // Ajout : barre des Lineage Supports, un ornement de cuivre au milieu ; découpée dans une capture du
+        // joueur en 2560 x 1440, donc déjà à la taille dessinée (0,9).
+        ("gem", "gem-lineage", null, .9),
         // Ajout : barre verte des uniques transformés, découpée dans une capture du joueur.
         ("unique", "unique-vert", "unique-vert", 1),
     ];

@@ -24,7 +24,7 @@ public static class Combinaisons
         double E(Offre o, string c) => o.Essai.Valeurs.GetValueOrDefault(c) is var v ? v.Apres - v.Avant : 0;
         Func<Offre, double>[] vues =
         [
-            o => o.Note + 40 * o.Essai.Manques.Length, o => (o.Note + 40 * o.Essai.Manques.Length + 20) / Math.Log(o.Exalts + 20), o => P(o, "PhysicalMaximumHitTaken"), o => P(o, "TotalDPS"), o => P(o, "TotalEHP"),
+            o => o.Note - o.Points.Port, o => (o.Note - o.Points.Port + 20) / Math.Log(o.Exalts + 20), o => P(o, "PhysicalMaximumHitTaken"), o => P(o, "TotalDPS"), o => P(o, "TotalEHP"),
             o => E(o, "FireResistTotal"), o => E(o, "ColdResistTotal"), o => E(o, "LightningResistTotal"), o => E(o, "Dex") + E(o, "Str") + E(o, "Int"), o => P(o, "PhysicalMaximumHitTaken") / Math.Log(o.Exalts + 20),
         ];
         return [.. vues.SelectMany((v, i) => l.OrderByDescending(v).Take(i < 3 ? 5 : 3)).Distinct()];

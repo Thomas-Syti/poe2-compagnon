@@ -174,6 +174,21 @@ public static class Program
         foreach (var t in new[] { "Item Class: Support Gems\r\nRarity: Gem\r\nTacati's Ire\r\n--------\r\nSupport, Lineage", "Item Class: Stackable Currency\r\nRarity: Currency\r\nChaos Orb\r\n--------\r\nStack Size: 20/20", "Item Class: Skill Gems\r\nRarity: Gem\r\nEviscerate\r\n", "Item Class: Rings\r\nRarity: Rare\r\nDusk Grasp\r\nAmethyst Ring" })
             rapport.Add($"  {t.Split("\r\n")[2]} -> {ModuleComparer.Tarif(t, livre)?.Texte ?? "rien"}");
         rapport.Add("  par catégorie : " + string.Join(", ", livre.Names.GroupBy(n => livre.Find(n)!.Category).Select(g => $"{g.Key} {g.Count()}")));
+        // Les deux barres de titre des gemmes, posées sur un fond sombre : la bonne place, et rien sur un fond vide.
+        rapport.Add("== barres de gemmes");
+        using (var barres = new OccluderDetector(Services.Images))
+            foreach (var (gemme, echelle) in new[] { ("gem", 0.9), ("gem-lineage", 1.0) })
+            {
+                using var fond = new Mat(1440, 2560, MatType.CV_8UC3, new Scalar(12, 14, 18));
+                Cv2.Randn(fond, new Scalar(14, 16, 20), new Scalar(5, 5, 5));
+                int vide = barres.Titres(fond).Length;
+                using var brute = Images.Lire(Path.Combine(Services.Images, $"tooltip-header-{gemme}-left.png"), ImreadModes.Color);
+                using var piece = new Mat();
+                Cv2.Resize(brute, piece, new OpenCvSharp.Size((int)Math.Round(brute.Width * echelle), (int)Math.Round(brute.Height * echelle)), 0, 0, InterpolationFlags.Area);
+                using (var trou = fond.SubMat(300, 300 + piece.Height, 900, 900 + piece.Width)) piece.CopyTo(trou);
+                var vues = barres.Titres(fond);
+                rapport.Add($"  {gemme} : {(vide == 0 && vues is [("gem", var ici)] && Math.Abs(ici.X - 900) <= 12 && Math.Abs(ici.Y - 300) <= 12 ? "bon" : $"FAUX, {vide} à vide, {string.Join(" ", vues.Select(v => $"{v.Genre} {v.Barre.X},{v.Barre.Y}"))}")}");
+            }
         rapport.Add("== titres");
         foreach (var t in new[] { "Ventor's Gamble|Gold Ring", "Defiance of Destiny|Jade Amulet", "Gold Ring|Ring", "Superior Leaden Greathammer|Two Hand Mace", "VENTORS GAMBIE|GOLD RING", "Blight Tread|Dragonscale Boots", "" })
             rapport.Add($"  {t} -> {Estimateur.Estimer(t.Split('|'), livre, new Reglages())?.Texte ?? "rien"}");
@@ -213,10 +228,24 @@ public static class Program
         l.Add($"waystones : 20000 essais, {erreurs} écarts");
         l.Add("exemple : " + Recherche.Waystones(new Dictionary<string, int> { ["Monster Effectiveness"] = 40 }, true, 15, 0, []));
         l.Add("exemple : " + Recherche.Waystones(new Dictionary<string, int> { ["Monster Effectiveness"] = 40, ["Pack Size"] = 15 }, true, 15, 1, sauf));
+        // Les lignes conseillées : chacune de la liste existe dans les données du jeu, et deux fortes battent trois faibles.
+        foreach (var (t, propres, communes) in new[] { ("Abyss Tablet", 6, 5), ("Breach Tablet", 4, 5), ("Ritual Tablet", 4, 5), ("Delirium Tablet", 3, 5), ("Overseer Tablet", 3, 5), ("Irradiated Tablet", 0, 6), ("Expedition Tablet", 4, 5), ("Temple Tablet", 2, 5) })
+        {
+            var b = Tablettes.Lignes(t).Where(x => x.Bonne).ToArray();
+            l.Add($"{(b.Count(x => x.Propre) == propres && b.Count(x => !x.Propre) == communes ? "bon " : "FAUX")} lignes conseillées, {t} : {string.Join(" ; ", b.Select(x => $"{x.Poids} {x.Texte}"))}");
+        }
+        {
+            var toutes = Tablettes.Lignes("Abyss Tablet");
+            double V(params string[] x) => x.Sum(y => Tablettes.Valoir(y, toutes, toutes));
+            double fortes = V("25% increased chance for Abyssal monsters in Map to have Abyssal Modifiers", "Map contains an additional Abyss"), faibles = V("15% increased Experience gain in Map", "30% increased Gold found in Map", "Map contains an additional Shrine");
+            l.Add($"{(fortes > 1.5 * faibles ? "bon " : "FAUX")} deux lignes fortes {fortes:0.0}, trois faibles {faibles:0.0}");
+        }
+        l.AddRange(Fenetre.EssaiReglagesTablettes());
         foreach (var t in Tablettes.Types) { var b = Tablettes.Lignes(t).Where(x => x.Bonne).Select(x => x.Texte).ToArray(); var s = Recherche.TabletteQui(t, b); l.Add($"{s.Length} {s}"); }
         var f = new Fenetre();
         f.Aller("Recherche");
         Rendre((FrameworkElement)f.Content, 1180, 1500, null, sortie + ".png");
+        foreach (var t in new[] { "Overseer Tablet", "Ritual Tablet" }) { f.EssaiPageTablettes(t); Rendre((FrameworkElement)f.Content, 1180, 1100, null, $"{sortie}-{t}.png"); }
         File.WriteAllLines(sortie, l);
         return 0;
     }

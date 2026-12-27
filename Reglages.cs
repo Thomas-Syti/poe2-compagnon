@@ -16,7 +16,9 @@ public sealed partial record Reglages
     public int FiltreNiveau { get; init; } = 4; // 2 : Semi-Strict ... 5 : Uber Strict
     public bool FiltreAuto { get; init; } // le refaire avec les prix à chaque lancement du jeu
     public string? Ligue { get; init; } // null : la ligue du moment
-    public Dictionary<string, string[]> LignesTablettes { get; init; } = []; // par type de tablette
+    public Dictionary<string, string[]> LignesTablettes { get; init; } = []; // par type de tablette ; absent : les lignes conseillées
+    public Dictionary<string, string[]> LignesTablettesAvant { get; init; } = []; // ses choix d'avant, gardés de côté
+    public bool TablettesConseillees { get; init; } // les lignes conseillées ont remplacé une fois ses anciens choix
     public Dictionary<string, string> PlansAtlas { get; init; } = []; // arbre -> ordre suivi
     public bool GuideALaLettre { get; init; } // page Build : suivre le guide même s'il fait perdre du DPS
     // Recherche de waystones : page Recherche et page Achats.
@@ -45,9 +47,12 @@ public sealed partial record Reglages
 
     public static Reglages Lire()
     {
-        try { return File.Exists(Fichier) ? JsonFiles.Read<Reglages>(Fichier) : new(); }
+        try { return Conseiller(File.Exists(Fichier) ? JsonFiles.Read<Reglages>(Fichier) : new()); }
         catch (Exception e) when (e is IOException or System.Text.Json.JsonException or InvalidDataException) { return new(); }
     }
+
+    // Les lignes conseillées remplacent une seule fois celles déjà cochées ; ensuite, ses choix passent toujours avant.
+    private static Reglages Conseiller(Reglages r) => r.TablettesConseillees ? r : r with { TablettesConseillees = true, LignesTablettesAvant = r.LignesTablettes.Count > 0 ? r.LignesTablettes : r.LignesTablettesAvant, LignesTablettes = [] };
 
     public void Ecrire()
     {

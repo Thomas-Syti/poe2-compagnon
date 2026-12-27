@@ -34,8 +34,10 @@ public sealed partial class Fenetre : Window
     private string? soucisArbre;
     // Page Achats : les choix restent d'une visite à l'autre.
     private string place { get => reglages.PlaceAchat; set => Changer(reglages with { PlaceAchat = value }); }
-    private string devise { get => reglages.Devise; set => Changer(reglages with { Devise = value }); }
-    private decimal budget { get => reglages.Budget; set => Changer(reglages with { Budget = value }); }
+    // Chaque page garde son budget ; les tablettes, un par type.
+    private string cleBudget => courante == "Investir" ? "Investir" : enWaystones ? "Waystones" : enTablettes ? typeTablette : "Équipement";
+    private string devise { get => reglages.BudgetPour(cleBudget).Devise; set => Changer(reglages.AvecBudget(cleBudget, new(budget, value))); }
+    private decimal budget { get => reglages.BudgetPour(cleBudget).Somme; set => Changer(reglages.AvecBudget(cleBudget, new(value, devise))); }
     private readonly Stuff stuff;
     private OffreStuff[]? stuffVus;
     private string stuffCherche = "", ligneCherchee = "";
@@ -43,7 +45,6 @@ public sealed partial class Fenetre : Window
     private Besoins? besoins;
     private Offre[]? offres;
     private string placeCherchee = "", tri = "";
-    private bool avecRunes = true;
     private Offre? ouverte;
 
     public Personnage Perso => perso;
@@ -432,13 +433,13 @@ public sealed partial class Fenetre : Window
             var voulues = Voulues(typeTablette);
             var l = new StackPanel();
             foreach (var x in Tablettes.Lignes(typeTablette))
-                l.Children.Add(Case(x.Texte.Replace("#", "X"), "", voulues.Contains(x.Stat), v =>
+                l.Children.Add(CaseTablette(x, voulues.Contains(x.Stat), v =>
                 {
                     if (v) voulues.Add(x.Stat); else voulues.Remove(x.Stat);
                     Changer(reglages with { LignesTablettes = new(reglages.LignesTablettes) { [typeTablette] = [.. voulues] } });
                     Montrer();
                 }));
-            pile.Children.Add(Carte("Avec au moins une de ces lignes", Choix(Tablettes.Types, typeTablette, v => { typeTablette = v; Aller("Recherche"); }), l));
+            pile.Children.Add(Carte("Avec au moins une de ces lignes", Legende(), Choix(Tablettes.Types, typeTablette, v => { typeTablette = v; Aller("Recherche"); }), l));
         }
         else foreach (var c in CriteresWaystones(Montrer, true)) pile.Children.Add(c);
         Montrer();
@@ -859,18 +860,56 @@ public sealed partial class Fenetre : Window
         if (courante == "Arbre") Aller("Arbre");
     }
 
+    // Une flèche du budget : un pas selon la monnaie et la somme, jamais sous le plus petit pas.
+    private static decimal PasBudget(string devise, decimal v, int sens)
+    {
+        (decimal Jusque, decimal Pas)[] paliers = devise switch { "divine" => [(5, 0.5m), (decimal.MaxValue, 1)], "chaos" => [(20, 1), (decimal.MaxValue, 5)], _ => [(10, 1), (100, 5), (decimal.MaxValue, 10)] };
+        decimal pas = paliers.First(p => sens > 0 ? v < p.Jusque : v <= p.Jusque).Pas;
+        return Math.Max(paliers[0].Pas, sens > 0 ? (Math.Floor(v / pas) + 1) * pas : (Math.Ceiling(v / pas) - 1) * pas);
+    }
+
     private WrapPanel ChampBudget()
     {
         var somme = Saisie(budget.ToString("0.##"), 70);
         somme.TextAlignment = TextAlignment.Right;
         somme.Margin = new(0, 6, 10, 6);
-        somme.TextChanged += (_, _) => { if (decimal.TryParse(somme.Text.Replace('.', ','), System.Globalization.CultureInfo.GetCultureInfo("fr-FR"), out var v) && v > 0) budget = v; };
-        return new WrapPanel { Children = { somme, Choix(["divine", "chaos", "exalted"], devise, v => devise = v) } };
+        budgetIllisible = false;
+        somme.TextChanged += (_, _) =>
+        {
+            budgetIllisible = !(decimal.TryParse(somme.Text.Replace('.', ','), System.Globalization.CultureInfo.GetCultureInfo("fr-FR"), out var v) && v > 0);
+            if (!budgetIllisible) budget = v;
+        };
+        void Bouger(int sens)
+        {
+            somme.Text = PasBudget(devise, budget, sens).ToString("0.##");
+            somme.CaretIndex = somme.Text.Length;
+        }
+        // La molette seulement quand la case est choisie : faire défiler la page ne change pas le prix.
+        somme.PreviewMouseWheel += (_, e) => { if (somme.IsKeyboardFocused) { Bouger(Math.Sign(e.Delta)); e.Handled = true; } };
+        somme.PreviewKeyDown += (_, e) => { if (e.Key is System.Windows.Input.Key.Up or System.Windows.Input.Key.Down) { Bouger(e.Key == System.Windows.Input.Key.Up ? 1 : -1); e.Handled = true; } };
+        FrameworkElement Fleche(int sens)
+        {
+            var dessin = new System.Windows.Shapes.Polygon { Points = sens > 0 ? [new(0, 6), new(5, 0), new(10, 6)] : [new(0, 0), new(5, 6), new(10, 0)], Fill = Or, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            var cadre = new FrameworkElementFactory(typeof(Border));
+            cadre.SetValue(Border.BackgroundProperty, Encre);
+            cadre.SetValue(Border.BorderBrushProperty, Bronze);
+            cadre.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+            cadre.AppendChild(new FrameworkElementFactory(typeof(ContentPresenter)));
+            var b = new System.Windows.Controls.Primitives.RepeatButton { Width = 22, Height = 15, Delay = 400, Interval = 90, Focusable = false, Cursor = System.Windows.Input.Cursors.Hand, Content = dessin, ToolTip = sens > 0 ? "Plus" : "Moins", Template = new ControlTemplate(typeof(System.Windows.Controls.Primitives.RepeatButton)) { VisualTree = cadre } };
+            b.MouseEnter += (_, _) => dessin.Fill = OrVif;
+            b.MouseLeave += (_, _) => dessin.Fill = Or;
+            b.Click += (_, _) => Bouger(sens);
+            return b;
+        }
+        var fleches = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 0, 4, 0), Children = { Fleche(1), Fleche(-1) } };
+        return new WrapPanel { Children = { fleches, somme, Choix(["divine", "chaos", "exalted"], devise, v => devise = v) } };
     }
 
     // Le budget en exalts ; null si les taux du jour ne sont pas encore là.
+    private bool budgetIllisible; // case vidée ou mal écrite : ne pas chercher avec l'ancien budget
     private double? BudgetExalts()
     {
+        if (budgetIllisible) { Dire("Écrivez votre budget d'abord : un nombre, par exemple 5, puis la monnaie."); return null; }
         double taux = devise == "exalted" ? 1 : prix?.Livre is { ExaltedPerDivine: > 0, ChaosPerDivine: > 0 } l ? (double)(devise == "divine" ? l.ExaltedPerDivine : l.ExaltedPerDivine / l.ChaosPerDivine) : 0;
         if (taux > 0) return (double)budget * taux;
         Dire("Les prix du jour ne sont pas encore chargés : attendez un instant, ou donnez le budget en exalted.");
@@ -1218,7 +1257,7 @@ public sealed partial class Fenetre : Window
         dit(Site.Recherche("Conquerors of Wraeclast", Regler(besoins).Requete(max, perso.Niveau + 5, false, null, 0.75)));
         if (!Calculs.Compte) return;
         offres = await achats.ChercherAsync(ou, max, Regler(besoins), "Équilibre", piece, dit);
-        ouverte = offres.ElementAtOrDefault(1);
+        ouverte = offres.ElementAtOrDefault(0);
         foreach (var o in offres) dit($"{o.Prix} {o.Vendeur} {o.Nom} note {o.Note:0.0} manques {o.Essai.Manques.Length}");
     }
 

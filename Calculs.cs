@@ -118,10 +118,27 @@ public sealed class Calculs : IDisposable
         // Essais : des annonces enregistrées au lieu du site de vente.
         if (outil == "trade_search" && Environment.GetEnvironmentVariable("COMPAGNON_ANNONCES") is { Length: > 0 } f)
         {
-            // Un dossier : une liste par place.
-            if (Directory.Exists(f)) f = Path.Combine(f, $"st-{args?["slot"]}.json");
+            // Un dossier : une réponse par recherche déjà faite, sinon une liste par place.
+            // COMPAGNON_ENREGISTRER : les recherches qui n'y sont pas encore vont sur le site, et y sont gardées.
+            if (Directory.Exists(f))
+            {
+                string demandee = Path.Combine(f, $"q-{Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(args!.ToJsonString())))[..20]}.json");
+                if (File.Exists(demandee)) return JsonNode.Parse(await File.ReadAllTextAsync(demandee))!["reponse"]!;
+                if (Environment.GetEnvironmentVariable("COMPAGNON_ENREGISTRER") is not null)
+                {
+                    var vraie = await UnAppelMoteurAsync(outil, args, secondes);
+                    await File.WriteAllTextAsync(demandee, new JsonObject { ["demande"] = args.DeepClone(), ["reponse"] = vraie.DeepClone() }.ToJsonString());
+                    return vraie;
+                }
+                f = Path.Combine(f, $"st-{args["slot"]}.json");
+            }
             return File.Exists(f) && args?["offset"]?.GetValue<int>() is null or 0 ? JsonNode.Parse(await File.ReadAllTextAsync(f))! : new JsonObject { ["listings"] = new JsonArray() };
         }
+        return await UnAppelMoteurAsync(outil, args, secondes);
+    }
+
+    private async Task<JsonNode> UnAppelMoteurAsync(string outil, JsonObject? args, int secondes)
+    {
         if (!File.Exists(Fichier)) throw new ErreurCalcul("Le moteur de calcul n'est pas installé.");
         var porte = XDocument.Load(Fichier).Descendants("McpServer").FirstOrDefault();
         if (porte?.Attribute("token")?.Value is not { Length: > 0 } jeton) throw new ErreurCalcul("Réglages du moteur illisibles.");

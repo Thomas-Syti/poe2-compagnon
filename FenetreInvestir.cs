@@ -27,7 +27,7 @@ public sealed partial class Fenetre
             DeuxColonnes(new StackPanel { Children = { SousTitre("Au total"), ChampBudget() } }, new StackPanel { Children = { SousTitre("Ce qui compte le plus"), Choix(["Équilibre", "Dégâts", "Solidité"], reglages.PersoPriorite, v => Changer(reglages with { PersoPriorite = v })) } }),
             SousTitre("Pièces que vous acceptez de changer"), pieces2,
             investir is null ? Bouton("Trouver la meilleure combinaison", () => _ = InvestirAsync()) : Bouton("Arrêter", () => investir?.Cancel()),
-            T("Deux à trois minutes pour tout l'équipement, moins avec peu de pièces : le site de vente limite le nombre de recherches. Vous pouvez jouer pendant ce temps. Les lignes que vous exigez ou refusez dans Achats comptent ici aussi.", 13, Doux)));
+            T("Cinq à dix minutes pour tout l'équipement, moins avec peu de pièces : le site de vente limite le nombre d'annonces lues, et l'outil attend quand il le demande. Vous pouvez jouer pendant ce temps. Les lignes que vous exigez ou refusez dans Achats comptent ici aussi.", 13, Doux)));
         if (ensembles is { Length: > 0 } l) foreach (var e in l) pile.Children.Add(CarteEnsemble(e));
         else if (ensembles is not null) pile.Children.Add(Carte("Résultat", T("Aucune combinaison portable ne vous améliore à ce budget. Montez le budget, ou cochez plus de pièces.", 16)));
         if (trouvailles.Length > 0) pile.Children.Add(Tableau(trouvailles, true));
