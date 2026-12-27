@@ -89,8 +89,15 @@ public static class Deco
 
     public static TextBlock Capitales(string t, double taille, Brush? c = null, bool gras = false)
     {
-        var b = T(t, taille, c ?? Or, gras);
-        Typography.SetCapitals(b, FontCapitals.SmallCaps);
+        var b = T("", taille, c ?? Or, gras);
+        // Les chiffres en petites capitales sont minuscules et tombent sous la ligne : écrits normalement, à la hauteur des lettres.
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(t, @"[\d.,]*\d[\d.,]*|\D+|."))
+        {
+            var r = new Run(m.Value);
+            if (char.IsDigit(m.Value[0])) { r.FontSize = Math.Max(12, taille * 0.86); Typography.SetNumeralStyle(r, FontNumeralStyle.Lining); }
+            else Typography.SetCapitals(r, FontCapitals.SmallCaps);
+            b.Inlines.Add(r);
+        }
         return b;
     }
 
@@ -204,7 +211,7 @@ public static class Deco
         var t = Capitales(nom, petit ? 14 : 16, OrVif);
         t.HorizontalAlignment = HorizontalAlignment.Center;
         var fond = new Border { Background = FondBouton, Padding = petit ? new(12, 3, 12, 5) : new(20, 6, 20, 8), Child = t };
-        var g = new Grid { Children = { fond, new Ornement { IsHitTestVisible = false } }, Margin = new(0, 8, 10, 0), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Cursor = Cursors.Hand };
+        var g = new Grid { Children = { fond, new Ornement { IsHitTestVisible = false } }, Margin = new(0, 8, 10, 4), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Cursor = Cursors.Hand };
         g.MouseEnter += (_, _) => { fond.Background = FondBoutonVif; t.Foreground = Brushes.White; };
         g.MouseLeave += (_, _) => { fond.Background = FondBouton; t.Foreground = OrVif; };
         g.MouseLeftButtonUp += (_, _) => action();
@@ -255,6 +262,8 @@ public static class Deco
                 }
                 change(n);
             };
+            b.MouseEnter += (_, _) => { if (!ReferenceEquals(((TextBlock)b.Child).Foreground, Brushes.White)) b.BorderBrush = Or; };
+            b.MouseLeave += (_, _) => { if (!ReferenceEquals(((TextBlock)b.Child).Foreground, Brushes.White)) b.BorderBrush = BronzeSombre; };
             w.Children.Add(b);
         }
         return w;

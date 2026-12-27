@@ -138,8 +138,14 @@ public sealed partial class Fenetre
 
     private void RemplirWaystones(StackPanel pile)
     {
+        // La demande et ses résultats d'abord, les critères ensuite.
+        pile.Children.Add(Carte("Votre budget, par waystone", ChampBudget(), T($"T{(reglages.WaystoneTier == 16 ? 16 : 15)}{string.Concat(reglages.WaystoneMinis.Where(m => m.Value > 0).Select(m => $", {m.Key} {m.Value} % et plus"))}{(reglages.WaystoneSauf.Length > 0 ? $", sans {reglages.WaystoneSauf.Length} lignes dangereuses" : "")}. Tout se change plus bas.", 14, Doux), BoutonsChercher(() => _ = ChercherWaystonesAsync(), PageWaystones)));
+        ResultatsWaystones(pile);
         foreach (var c in CriteresWaystones(() => { }, false)) pile.Children.Add(c);
-        pile.Children.Add(Carte("Votre budget, par waystone", ChampBudget(), BoutonsChercher(() => _ = ChercherWaystonesAsync(), PageWaystones)));
+    }
+
+    private void ResultatsWaystones(StackPanel pile)
+    {
         if (waystonesVues is not { } vues) return;
         if (vues.Length == 0) { pile.Children.Add(Carte("Résultat", T("Aucune waystone comme ça à ce prix. Baissez un minimum, ou montez le budget.", 15, Doux))); return; }
         var liste = new StackPanel { Children = { T($"{waystones.Vues} annonces lues. En haut, ce qui rapporte le plus pour son prix.", 13.5, Doux) } };

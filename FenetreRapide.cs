@@ -183,5 +183,6 @@ public sealed partial class Fenetre
     }
 
     // Une notification de Windows, si le joueur les veut.
-    private void Prevenir(string titre, string texte) { if (reglages.Notifications) icone?.ShowBalloonTip(6000, titre, texte, System.Windows.Forms.ToolTipIcon.None); }
+    private readonly List<string> prevenus = []; // pour les essais : ce qui a été dit
+    private void Prevenir(string titre, string texte) { if (reglages.Notifications) prevenus.Add(titre + " : " + texte); if (reglages.Notifications) icone?.ShowBalloonTip(6000, titre, texte, System.Windows.Forms.ToolTipIcon.None); }
 }

@@ -336,7 +336,11 @@ public static class Program
             var f = new Fenetre();
             Task.Run(f.EssaiPrix).GetAwaiter().GetResult();
             Taux.Livre = f.EssaiLivre;
+            // Tous les affichages ont leur interrupteur.
+            foreach (var a in f.EssaiAffiches) { var r0 = new Reglages(); l.Add($"{(r0.Allumer(a.Cle, true).Allume(a.Cle) && !r0.Allumer(a.Cle, false).Allume(a.Cle) ? "bon  " : "FAUX ")}interrupteur : {a.Nom}"); }
+            l.Add($"{(Moteur.Creer(new Services(null!, null!, () => new())).All(m => f.EssaiAffiches.Any(a => a.Cle == m.Cle)) ? "bon  " : "FAUX ")}aucun affichage sans interrupteur");
             l.AddRange(f.EssaiRapide());
+            l.AddRange(Task.Run(f.EssaiSimulationsAsync).GetAwaiter().GetResult());
             f.EssaiOuvrirRapide("dominus");
             Rendre((FrameworkElement)f.Content, 1180, 820, null, sortie + "-rapide.png");
             f.EssaiOnglet("Équipement", true);
@@ -933,6 +937,8 @@ public static class Program
 
     private static void Rendre(FrameworkElement quoi, int l, int h, string? fond, string fichier)
     {
+        // COMPAGNON_TAILLE : une autre taille de fenêtre, 1280x680 pour un écran 1080p à 150 %.
+        if (fond is null && Environment.GetEnvironmentVariable("COMPAGNON_TAILLE")?.Split('x') is [var tl, var th]) (l, h) = (int.Parse(tl), int.Parse(th));
         quoi.Measure(new System.Windows.Size(l, h));
         quoi.Arrange(new System.Windows.Rect(0, 0, l, h));
         quoi.UpdateLayout();

@@ -37,6 +37,70 @@ public sealed partial class Fenetre
         return [.. dits];
     }
 
+    // Une veille qui trouve mieux, une pause demandée par le site, des titres mal lus, le point faible : sans site ni jeu.
+    public async Task<string[]> EssaiSimulationsAsync()
+    {
+        var dits = new List<string>();
+        void V(string nom, bool ok) => dits.Add((ok ? "bon  " : "FAUX ") + nom);
+        foreach (var t in new[] { "WAYSTONE (TIER 15)", "WAYSTONEÅTIER 15)", "WAYSTONE _(TIER 15)", "WAYSTONE (IER 15)" }) V($"titre de waystone lu : {t}", Poe2Pricer.Core.Waystones.WaystoneTooltip.IsTitle(t));
+        V("titre : une autre pierre n'est pas une waystone", !Poe2Pricer.Core.Waystones.WaystoneTooltip.IsTitle("BLACKSMITH'S WHETSTONE") && !Poe2Pricer.Core.Waystones.WaystoneTooltip.IsTitle("GREATER STONE RUNE"));
+        var avant = Modules.ModuleWaystones.Faible;
+        const string crit = "map_monsters_critical_strike_chance_+%", feu = "map_monsters_%_all_damage_to_gain_as_fire";
+        Modules.ModuleWaystones.Faible = null;
+        V("danger sans personnage : comme avant", Modules.ModuleWaystones.Avis(crit, 150).Risque == 1 && Modules.ModuleWaystones.Avis(crit, 220).Risque == 2);
+        Modules.ModuleWaystones.Faible = ("Physical", 3988);
+        V("point faible Physical : les critiques montent, pas le Fire", Modules.ModuleWaystones.Avis(crit, 150) is { Risque: 2, Texte: var d } && d.Contains("point faible") && Modules.ModuleWaystones.Avis(feu, 25).Risque == 1);
+        Modules.ModuleWaystones.Faible = ("Fire", 3000);
+        V("point faible Fire : le Fire monte", Modules.ModuleWaystones.Avis(feu, 25).Risque == 2);
+        Modules.ModuleWaystones.Faible = avant;
+        Session.EssaiLigne("2026/12/27 12:00:00 1 abc [INFO Client 1] : Essai (Master at Arms) is now level 94");
+        Session.EssaiLigne("2026/12/27 12:00:01 1 abc [INFO Client 1] @From Ami: Essai (x) is now level 99 haha");
+        V("niveau annoncé par le jeu, pas par un message", Session.NiveauDe("Essai") == 94);
+
+        if (!Calculs.Compte) return [.. dits];
+        string ou = Directory.CreateTempSubdirectory("veille").FullName, ancien = Environment.GetEnvironmentVariable("COMPAGNON_ANNONCES") ?? "";
+        Environment.SetEnvironmentVariable("COMPAGNON_ANNONCES", ou);
+        try
+        {
+            void Stock(params (int Chaos, string[] Lignes)[] l) => File.WriteAllText(Path.Combine(ou, "st-Belt.json"), new System.Text.Json.Nodes.JsonObject { ["league"] = "Essai", ["listings"] = new System.Text.Json.Nodes.JsonArray([.. l.Select((x, i) => (System.Text.Json.Nodes.JsonNode)new System.Text.Json.Nodes.JsonObject { ["seller"] = "v" + i, ["price"] = new System.Text.Json.Nodes.JsonObject { ["amount"] = (double)x.Chaos, ["currency"] = "chaos" }, ["item"] = "Rarity: Rare\nEssai\nRitual Tablet\nImplicits: 1\nAdds\n10 uses remaining\n" + string.Join("\n", x.Lignes) })]) }.ToJsonString());
+            string[] moyenne = ["Rerolling Favours at Ritual Altars in Map costs 20% reduced Tribute", "8% increased Rarity of Items found in Map"], forte = ["Ritual Favours in Map have 68% increased chance to be Omens", "Map has 20% increased Monster Rarity", "12% increased Rarity of Items found in Map"];
+            courante = "Sessions";
+            async Task Tour() { Changer(reglages with { Veilles = [.. reglages.Veilles.Select(v => v with { Derniere = default })] }); await FaireAsync(reglages.Veilles[0]); }
+            Stock((4, moyenne));
+            Changer(reglages with { Veilles = [new("e", "Ritual Tablet", "Tablettes", "Ritual Tablet", new(5, "chaos"))] });
+            await Tour();
+            V("veille : première annonce signalée", prevenus.Count == 1 && reglages.Veilles[0].Trouvee is not null);
+            await Tour();
+            V("veille : la même n'est pas signalée deux fois", prevenus.Count == 1);
+            Stock((4, moyenne), (3, forte));
+            await Tour();
+            V("veille : une meilleure est signalée", prevenus.Count == 2 && reglages.Veilles[0].Trouvee!.Contains("3 chaos"));
+            Changer(reglages with { Notifications = false });
+            Stock((4, moyenne), (1, forte));
+            await Tour();
+            V("notifications éteintes : trouvée, mais en silence", prevenus.Count == 2 && reglages.Veilles[0].Trouvee!.Contains("1 chaos"));
+
+            var dit = new List<string>();
+            var lignes = Tablettes.Lignes("Ritual Tablet").Where(l => l.Bonne).ToArray();
+            File.WriteAllText(Path.Combine(ou, "attente.txt"), "1");
+            var r = await tablettes.ChercherAsync("Ritual Tablet", lignes, 2, 80, dit.Add);
+            V("pause courte du site : comptée, puis la recherche reprend", dit.Any(x => x.Contains("attendre encore 3 s")) && r.Length == 2);
+            File.WriteAllText(Path.Combine(ou, "attente.txt"), "600");
+            string faute = "";
+            try { await new Stuff(calculs).ChercherAsync(Stuff.Type("Ring"), new Dictionary<string, double>(), 0, 0, 80, new(new()), dit.Add); } catch (ErreurCalcul e) { faute = e.Message; }
+            V("pause longue : dite en clair, en minutes", faute.Contains("pause de 11 minutes"));
+            using var stop = new CancellationTokenSource();
+            File.WriteAllText(Path.Combine(ou, "attente.txt"), "200");
+            stop.CancelAfter(1500);
+            faute = "";
+            var chrono = System.Diagnostics.Stopwatch.StartNew();
+            try { await new Waystones(calculs) { Arret = stop.Token }.ChercherAsync(15, new Dictionary<string, int>(), 0, [], 80, dit.Add); } catch (ErreurCalcul e) { faute = e.Message; }
+            V("arrêter pendant la pause : tout de suite", faute.Contains("arrêtée") && chrono.Elapsed.TotalSeconds < 6);
+        }
+        finally { Environment.SetEnvironmentVariable("COMPAGNON_ANNONCES", ancien.Length > 0 ? ancien : null); Directory.Delete(ou, true); }
+        return [.. dits];
+    }
+
     // Import, redémarrage, nouvel import, import raté, deux personnages, retour en arrière. modele : un vrai build.
     public static async Task<string[]> EssaiPersonnagesAsync(string modele)
     {

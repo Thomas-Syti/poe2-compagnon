@@ -260,6 +260,13 @@ public sealed partial class Personnage(Calculs calculs)
     private static string Manque(string anglais, Func<string, double> ecart) =>
         Exigence().Match(anglais) is { Success: true } m ? $"Il vous manquerait {(ecart(m.Groups[1].Value[..3]) is >= 1 and var n ? $"{Math.Ceiling(n):0} de" : "de la")} {m.Groups[1].Value} pour {m.Groups[2].Value.Split(',')[0]}" : anglais;
 
+    // Le type de coup qui le tue bien avant les autres, s'il y en a un.
+    public (string Type, double Coup)? PointFaible()
+    {
+        var c = new[] { "Physical", "Fire", "Cold", "Lightning", "Chaos" }.Select(t => (Type: t, Coup: V(t + "MaximumHitTaken"))).Where(x => x.Coup > 0).OrderBy(x => x.Coup).ToArray();
+        return c.Length >= 3 && c[0].Coup < 0.65 * c[c.Length / 2].Coup ? c[0] : null;
+    }
+
     // Ce qui saute aux yeux dans les chiffres, du plus au moins gênant.
     public (string Texte, bool Alerte)[] Conseils()
     {

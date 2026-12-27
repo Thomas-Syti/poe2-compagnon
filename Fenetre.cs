@@ -93,6 +93,8 @@ public sealed partial class Fenetre : Window
         DockPanel.SetDock(bandeau, Dock.Bottom);
         defile = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new(28, 20, 22, 10), Content = page };
         Content = new Grid { Children = { new Border { Background = Pierre }, new Border { Background = Vignette }, new DockPanel { Children = { gauche, bandeau, defile } }, voile } };
+        // Fenêtre basse : les titres du menu s'effacent, pour que toutes les pages restent visibles.
+        gauche.SizeChanged += (_, e) => { foreach (var x in menu.Children.OfType<Border>().Where(x => x.Tag is null)) x.Visibility = e.NewSize.Height < 770 ? Visibility.Collapsed : Visibility.Visible; };
         // Page Arbre : une ou deux colonnes selon la largeur.
         defile.SizeChanged += (_, _) => { if (courante == "Arbre" && arbre.Connu && defile.ViewportWidth > 1240 != arbreLarge) Dispatcher.BeginInvoke(() => Aller("Arbre")); };
         Aller("Accueil");
@@ -211,6 +213,7 @@ public sealed partial class Fenetre : Window
         arbre.Oublier();
         if (courante is "Accueil" or "Personnage" or "Équipement" or "Arbre") Aller(courante);
         Session.Personnage = perso.Nom;
+        Modules.ModuleWaystones.Faible = perso.PointFaible();
         _ = ChargerArbreAsync(); // le plan est prêt quand on ouvre la page
     }
 
@@ -478,9 +481,12 @@ public sealed partial class Fenetre : Window
         var sauf = reglages.WaystoneSauf.ToHashSet();
         var liste = new StackPanel();
         foreach (var x in Recherche.Lignes.Where(x => Modules.ModuleWaystones.Avis(x.Stat, 999).Risque > 0).OrderByDescending(x => Modules.ModuleWaystones.Avis(x.Stat, 999).Risque))
-            liste.Children.Add(Case(x.Texte.Replace("#", "X"), "", sauf.Contains(x.Stat), v => { if (v) sauf.Add(x.Stat); else sauf.Remove(x.Stat); Garder(reglages with { WaystoneSauf = [.. sauf] }); }));
+            liste.Children.Add(Case(x.Texte.Replace("#", "X"), Modules.ModuleWaystones.Avis(x.Stat, 1).Texte.Contains("votre point faible") ? $"★ Tape dans votre point faible : {Modules.ModuleWaystones.Faible?.Type}" : "", sauf.Contains(x.Stat), v => { if (v) sauf.Add(x.Stat); else sauf.Remove(x.Stat); Garder(reglages with { WaystoneSauf = [.. sauf] }); }));
         yield return Carte("Sans ces lignes dangereuses", liste);
     }
+
+    // Pas de prix : on dit pourquoi, s'il n'y a pas d'internet.
+    private string EtatPrix => etatPrix.Text.Length > 0 ? etatPrix.Text : "Les prix se chargent...";
 
     private static string Duree(TimeSpan t) => t.TotalHours >= 1 ? $"{(int)t.TotalHours} h {t.Minutes:00}" : $"{(int)t.TotalMinutes} min {t.Seconds:00}";
 
@@ -489,7 +495,7 @@ public sealed partial class Fenetre : Window
         var finies = maps.Where(m => m.Duree > TimeSpan.FromSeconds(45)).ToArray();
         var moyenne = finies.Length == 0 ? TimeSpan.Zero : TimeSpan.FromSeconds(finies.Average(m => m.Duree.TotalSeconds));
         decimal butin = maps.Sum(m => m.Butin ?? 0);
-        var l = new List<(string, string, Brush?, string?)> { ("Maps", maps.Length.ToString(), null, null), ("Par map", Duree(moyenne), null, "en moyenne"), ("Temps en map", Duree(TimeSpan.FromSeconds(maps.Sum(m => m.Duree.TotalSeconds))), null, null), ("Morts", maps.Sum(m => m.Morts).ToString(), maps.Sum(m => m.Morts) == 0 ? Vert : Ambre, null) };
+        var l = new List<(string, string, Brush?, string?)> { ("Maps", maps.Length.ToString(), null, null), ("Par map", Duree(moyenne), null, null), ("En map", TimeSpan.FromSeconds(maps.Sum(m => m.Duree.TotalSeconds)) is var tout && tout.TotalHours >= 1 ? Duree(tout) : $"{tout.TotalMinutes:0} min", null, null), ("Morts", maps.Sum(m => m.Morts).ToString(), maps.Sum(m => m.Morts) == 0 ? Vert : Ambre, null) };
         if (butin > 0 && prix?.Livre is { } livre) l.Add(("Butin vu", Conseil.Ecrire(new Poe2Pricer.Core.Market.Price(butin, livre.ExaltedPerDivine, null, "") { ChaosPerDivine = livre.ChaosPerDivine }), OrVif, "inventaire"));
         return Tuiles([.. l]);
     }
@@ -790,14 +796,15 @@ public sealed partial class Fenetre : Window
             if (plans.Length > 1) l.Add(Choix([.. plans.Select(p => p.Nom)], plan.Nom, v => { Changer(reglages with { PlansAtlas = new(reglages.PlansAtlas) { [a.Cle] = plans.First(p => p.Nom == v).Cle } }); moteur?.Relire(); Aller("Atlas"); }));
             l.Add(T(Atlas.Vu(a.Cle) ? $"{pris.Count} points pris, lus dans le jeu. Il en reste {plan.Ordre.Count(i => !pris.Contains(i))}.{(cachesIci > 0 ? $" {cachesIci} pas encore vus : faites défiler cet arbre une fois dans le jeu." : "")}" : "Pas encore vu dans le jeu : la liste part de zéro.", 13.5, Doux));
             var suite = pas;
-            for (int i = 0; i < Math.Min(8, suite.Length); i++)
+            int montres = replis.GetValueOrDefault("atlas" + a.Cle) ? suite.Length : Math.Min(3, suite.Length);
+            for (int i = 0; i < montres; i++)
             {
                 var p = suite[i];
                 l.Add(new Border { Margin = new(0, 6, 0, 0), Child = Capitales($"{i + 1}. {p.But.Nom}{(p.Points > 1 ? $"   {p.Points} points" : "")}", 17, p.Boss ? Doux : i < 3 ? Vert : OrVif) });
                 l.Add(T(p.But.Texte + (p.Boss ? " (après le boss)" : ""), 13.5));
                 if (p.Choix is { } c) l.Add(T("Choisir : " + c, 13.5, Ambre));
             }
-            if (suite.Length > 8) l.Add(T($"Puis {suite.Length - 8} autres : {string.Join(", ", suite.Skip(8).Select(p => p.But.Nom))}.", 13, Doux));
+            if (suite.Length > 3) l.Add(Bouton(montres > 3 ? "Montrer les 3 prochains" : $"Montrer les {suite.Length - 3} suivants", () => { replis["atlas" + a.Cle] = montres <= 3; Aller("Atlas"); }, true));
             pile.Children.Add(Carte(a.Nom, [.. l]));
         }
         pile.Children.Add(T(Atlas.Donnees.Source, 12.5, Doux));
@@ -967,7 +974,7 @@ public sealed partial class Fenetre : Window
                 Carte("Convertir", new WrapPanel { Children = { saisie, Choix(["divine", "chaos", "exalted"], de, v => { de = v; Convertir(); }) } }, resultat),
                 Carte("Prix d'un objet", T("Monnaie, Omen, essence, rune... en anglais, 3 lettres au moins.", 13.5, Doux), cherche, trouve)));
         }
-        else pile.Children.Add(Carte("Taux", T("Les prix se chargent...", 15, Doux)));
+        else pile.Children.Add(Carte("Taux", T(EtatPrix, 15, Doux)));
         if (prix?.Livre is { } tarifs) pile.Children.Add(TousLesPrix(tarifs));
         if (prix?.Livre is { } cours && Fortune.Lire() is { Count: > 0 } coffre)
         {
@@ -1096,11 +1103,23 @@ public sealed partial class Fenetre : Window
 
     private bool placee;
 
+    // Écran petit ou texte de Windows agrandi : la fenêtre tient toujours en entier.
+    private void Tenir()
+    {
+        var libre = SystemParameters.WorkArea;
+        (MinWidth, MinHeight) = (Math.Min(900, libre.Width), Math.Min(560, libre.Height));
+        if (Width > libre.Width) Width = libre.Width;
+        if (Height > libre.Height) Height = libre.Height;
+        if (Left >= libre.Left && Left < libre.Right && Left + Width > libre.Right) Left = Math.Max(libre.Left, libre.Right - Width);
+        if (Top >= libre.Top && Top < libre.Bottom && Top + Height > libre.Bottom) Top = Math.Max(libre.Top, libre.Bottom - Height);
+    }
+
     // Où elle était la dernière fois ; sinon sur le second écran, le jeu étant sur le principal.
     private void Placer()
     {
         if (placee) return;
         placee = true;
+        Dispatcher.BeginInvoke(Tenir);
         var bureau = new Rect(SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop, SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight);
         if (reglages.Fenetre is [var x, var y, var l, var h] && l >= MinWidth && h >= MinHeight && bureau.Contains(new Point(x + l / 2, y + 20)))
         {
@@ -1257,12 +1276,13 @@ public sealed partial class Fenetre : Window
         return Colonnes(a, b);
     }
 
-    private static WrapPanel Tuiles(params (string Nom, string Valeur, Brush? Couleur, string? Detail)[] t)
+    // Une seule rangée, colonnes égales : jamais un chiffre seul à la ligne.
+    private static System.Windows.Controls.Primitives.UniformGrid Tuiles(params (string Nom, string Valeur, Brush? Couleur, string? Detail)[] t)
     {
-        var w = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center };
+        var w = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1, MaxWidth = 150 * t.Length };
         foreach (var (nom, valeur, c, detail) in t)
         {
-            var pile = new StackPanel { MinWidth = t.Length > 4 ? 84 : 100, Margin = new(4, 3, 4, 3), Children = { T(valeur, 21, c ?? Texte, true), T(nom, 13, Doux) } };
+            var pile = new StackPanel { Margin = new(3, 3, 3, 3), Children = { T(valeur, t.Length > 4 ? 18 : 21, c ?? Texte, true), T(nom, 13, Doux) } };
             if (detail is not null) pile.Children.Add(T(detail, 12.5, Texte));
             foreach (TextBlock x in pile.Children) (x.HorizontalAlignment, x.TextAlignment) = (HorizontalAlignment.Center, TextAlignment.Center);
             w.Children.Add(pile);

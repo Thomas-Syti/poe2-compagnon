@@ -21,6 +21,8 @@ public static partial class Session
     private static decimal avant;
     private static string FichierButins => Path.Combine(AppContext.BaseDirectory, "butins.json");
     public static event Action? Change;
+    private static readonly Dictionary<string, int> niveaux = []; // nom -> dernier niveau annoncé par le jeu, gardé en mémoire seulement
+    public static int NiveauDe(string nom) { lock (verrou) return niveaux.GetValueOrDefault(nom); }
     public static string? Personnage; // seules ses morts comptent, pas celles du groupe
 
     // Le jeu est cherché là où Steam et le lanceur du jeu l'installent ; le programme du jeu n'est pas touché.
@@ -64,11 +66,13 @@ public static partial class Session
         if (neuf) Change?.Invoke();
     }
 
+    public static void EssaiLigne(string l) { lock (verrou) Ligne(l); }
     private static bool Ligne(ReadOnlySpan<char> l)
     {
-        bool zone = l.Contains("] Generating level ", StringComparison.Ordinal), nom = l.Contains("[SCENE] Set Source [", StringComparison.Ordinal), mort = l.EndsWith(" has been slain.");
-        if (!zone && !nom && !mort) return false;
+        bool zone = l.Contains("] Generating level ", StringComparison.Ordinal), nom = l.Contains("[SCENE] Set Source [", StringComparison.Ordinal), mort = l.EndsWith(" has been slain."), niveau = l.Contains(" is now level ", StringComparison.Ordinal);
+        if (!zone && !nom && !mort && !niveau) return false;
         string t = l.ToString();
+        if (niveau) { if (Montee().Match(t) is { Success: true } g) niveaux[g.Groups[1].Value] = int.Parse(g.Groups[2].Value); return false; }
         if (!DateTime.TryParseExact(t.AsSpan(0, Math.Min(19, t.Length)), "yyyy/MM/dd HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var quand)) return false;
         if (zone && Zone().Match(t) is { Success: true } z)
         {
@@ -142,5 +146,6 @@ public static partial class Session
     [GeneratedRegex(@"Generating level (\d+) area ""([^""]+)"" with seed (\d+)")] private static partial Regex Zone();
     [GeneratedRegex(@"Set Source \[([^\]]+)\]")] private static partial Regex Source();
     [GeneratedRegex(@"\] : ([^:]{2,30}) has been slain\.$")] private static partial Regex Mort();
+    [GeneratedRegex(@"\] : ([^:(]{2,30}) \([^)]+\) is now level (\d+)$")] private static partial Regex Montee();
     [GeneratedRegex("(?<=[a-z])([A-Z])")] private static partial Regex Mots();
 }

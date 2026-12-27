@@ -102,6 +102,23 @@ public sealed class Calculs : IDisposable
         }
     }
 
+    // Une recherche sur le site de vente. S'il demande d'attendre, on attend en comptant à voix haute, cinq minutes au
+    // plus ; au-delà, ou si le joueur arrête, l'erreur le dit en clair.
+    public async Task<JsonNode> SiteAsync(JsonObject args, Action<string> etat, CancellationToken arret)
+    {
+        for (int essai = 0; ; essai++)
+            try { return await AppelerAsync("trade_search", args.DeepClone().AsObject(), 280); }
+            catch (ErreurCalcul e) when (Pause(e) is { } s)
+            {
+                if (s > 300 || essai >= 3 || arret.IsCancellationRequested) throw new ErreurCalcul($"Le site de vente demande une pause de {(s >= 90 ? $"{Math.Ceiling(s / 60.0):0} minutes" : $"{s} secondes")}. Relancez après.");
+                for (; s > 0 && !arret.IsCancellationRequested; s--) { etat($"Le site de vente demande d'attendre encore {s} s. La recherche reprendra toute seule."); await Task.Delay(1000); }
+                if (arret.IsCancellationRequested) throw new ErreurCalcul("Recherche arrêtée pendant la pause demandée par le site.");
+            }
+    }
+
+    // Les secondes que le site demande d'attendre, s'il en demande.
+    public static int? Pause(ErreurCalcul e) => System.Text.RegularExpressions.Regex.Match(e.Message, @"wait (\d+) more seconds") is { Success: true } m ? int.Parse(m.Groups[1].Value) + 2 : null;
+
     private async Task<JsonNode> RepeterAsync(string outil, JsonObject? args, int secondes)
     {
         for (int essai = 0; ; essai++)
@@ -118,6 +135,8 @@ public sealed class Calculs : IDisposable
             // COMPAGNON_ENREGISTRER : les recherches qui n'y sont pas encore vont sur le site, et y sont gardées.
             if (Directory.Exists(f))
             {
+                // attente.txt : la prochaine réponse sera une demande de pause de tant de secondes.
+                if (Path.Combine(f, "attente.txt") is var pause && File.Exists(pause)) { string s = File.ReadAllText(pause).Trim(); File.Delete(pause); throw new ErreurCalcul($"The trade site asks Path of Building to wait {s} more seconds (its rate limit); try again in {s} seconds."); }
                 string demandee = Path.Combine(f, $"q-{Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(args!.ToJsonString())))[..20]}.json");
                 if (File.Exists(demandee)) return JsonNode.Parse(await File.ReadAllTextAsync(demandee))!["reponse"]!;
                 if (Environment.GetEnvironmentVariable("COMPAGNON_ENREGISTRER") is not null)

@@ -43,6 +43,7 @@ public sealed class ModuleWaystones(Services s) : ModuleInfobulle(s)
         var risques = w.Mods.Select(m => (Avis: Lire(m), m)).Where(x => x.Avis.Risque != Risque.Faible).OrderByDescending(x => x.Avis.Risque).ToArray();
         int forts = risques.Count(r => r.Avis.Risque == Risque.Fort), moyens = risques.Length - forts;
         details.AddRange(risques.Select(r => ((r.Avis.Risque == Risque.Fort ? "✖ " : "▲ ") + r.Avis.Texte, r.Avis.Risque == Risque.Fort ? Rouge : (Brush)Trait.Or)));
+        if (Faible is { } f && w.Mods.Any(m => Lire(m).Texte.Contains("votre point faible"))) details.Add(($"Un coup {f.Type} de {f.Coup:#,0} vous tue", Rouge));
         if (w.Revives is { } essais && w.Mods.Count > 0)
             details.Add((essais == 0 ? "Une seule vie : pas de retour après une mort" : $"{essais} retour{(essais > 1 ? "s" : "")} possible{(essais > 1 ? "s" : "")}", essais == 0 ? Trait.Or : Trait.Gris));
         var gains = new[] { ("Item Rarity", w.ItemRarity), ("Pack Size", w.PackSize), ("Monster Rarity", w.MonsterRarity), ("Monster Effectiveness", w.Effectiveness), ("Waystone Drop", w.DropChance) }.Where(g => g.Item2 is not null).Select(g => $"{g.Item1} +{g.Item2} %").ToArray();
@@ -74,9 +75,27 @@ public sealed class ModuleWaystones(Services s) : ModuleInfobulle(s)
     private static readonly Brush Rouge = Trait.B(255, 92, 80);
 
     public static (string Texte, int Risque) Avis(string stat, int? valeur) { var (r, t) = Lire(stat, valeur); return (t, (int)r); }
-    private static (Risque Risque, string Texte) Lire(WaystoneModReading m) => Lire(m.Mod.Stat, m.Value);
+    // Le point faible du joueur (Physical, Fire...) et le coup qui le tue : les lignes qui tapent dedans montent d'un
+    // cran. Vide sans personnage, ou s'il n'a pas de faiblesse nette.
+    public static (string Type, double Coup)? Faible { get; set; }
+    private static readonly string[] Coups = ["map_monsters_damage_+%", "map_monsters_critical_strike_chance_+%", "map_monsters_critical_strike_multiplier_+"];
+    private static string[] Aggrave(string type) => type switch
+    {
+        "Physical" => [.. Coups, "map_monsters_armour_break_physical_damage_%_dealt_as_armour_break"],
+        "Chaos" => [.. Coups, "map_monsters_%_all_damage_to_gain_as_chaos"],
+        _ => [.. Coups, $"map_monsters_%_all_damage_to_gain_as_{type.ToLowerInvariant()}", "map_monsters_penetrate_elemental_resistances_%", "map_additional_player_maximum_resistances_%", "map_elemental_weakness_curse_zones"],
+    };
 
     private static (Risque Risque, string Texte) Lire(string stat, int? lue)
+    {
+        var (r, t) = Seule(stat, lue);
+        return r != Risque.Faible && Faible is { } f && Aggrave(f.Type).Contains(stat) ? (Risque.Fort, $"{t} : votre point faible, {f.Type}") : (r, t);
+    }
+
+    private static (Risque Risque, string Texte) Lire(WaystoneModReading m) => Lire(m.Mod.Stat, m.Value);
+
+    // Ce que vaut une ligne toute seule, pour n'importe quel personnage de mêlée.
+    private static (Risque Risque, string Texte) Seule(string stat, int? lue)
     {
         string v = lue is { } n ? n + " %" : "? %";
         int valeur = lue ?? 0;

@@ -65,6 +65,8 @@ public sealed partial class Fenetre
         // Le plus important d'abord, cinq lignes au plus.
         var faire = new List<UIElement>();
         if (!Calculs.Compte && perso.Connu && (DateTime.Now - DateImport()).TotalDays >= 7) faire.Add(Tache($"Votre personnage a été importé {Il_y_a(DateImport())} : ses chiffres ont pu changer.", Ambre, "Importer", () => Aller("Builds")));
+        // Le jeu annonce chaque niveau dans son journal : un personnage gardé plus bas est dépassé.
+        if (perso.Connu && Session.NiveauDe(perso.Nom) is var haut && haut > perso.Niveau) faire.Add(Tache($"Vous êtes niveau {haut} dans le jeu, mais votre personnage gardé est niveau {perso.Niveau} : les conseils sont en retard.", Ambre, Calculs.Compte ? "Mettre à jour" : "Importer", () => { if (Calculs.Compte) _ = MettreAJourAsync(); else Aller("Builds"); }));
         foreach (var v in reglages.Veilles.Where(v => v.Active && v.Trouvee is not null)) faire.Add(Tache($"Veille « {v.Nom} » : {v.Trouvee}", Vert, "Voir", () => OuvrirVeille(v)));
         if (arbre.Connu && arbre.Suivi(reglages.GuideALaLettre) is { } plan && plan.Maintenant.Length > 0) faire.Add(Tache($"{plan.Maintenant.Length} {(plan.Maintenant.Length > 1 ? "changements" : "changement")} à faire dans l'arbre, d'abord {plan.Maintenant[0].N.Nom.Trim()}.", Vert, "Voir l'arbre", () => Aller("Arbre")));
         if (arbre.Connu && arbre.Quetes.Length > 0) faire.Add(Tache($"{arbre.Quetes.Length} récompenses définitives à aller chercher : {string.Join(", ", arbre.Quetes.Take(3).Select(q => q.Nom))}.", Ambre, "Détails", () => Aller("Arbre")));
@@ -105,7 +107,7 @@ public sealed partial class Fenetre
             l.Add(Bouton("Voir la Bourse", () => Aller("Bourse"), true));
             droite = Carte("Votre coffre", [.. l]);
         }
-        else droite = Carte("Votre coffre", T(prix?.Livre is null ? "Les prix se chargent..." : "Ouvrez vos onglets dans le jeu, un par un : l'outil les lit à l'écran et fait le total.", 15, Doux));
+        else droite = Carte("Votre coffre", T(prix?.Livre is null ? EtatPrix : "Ouvrez vos onglets dans le jeu, un par un : l'outil les lit à l'écran et fait le total.", 15, Doux));
         pile.Children.Add(DeuxColonnes(gauche, droite));
         if (CarteSuivis() is { } suivis) pile.Children.Add(suivis);
         pile.Children.Add(Repli("astuces", "Dans le jeu", "Ce que fait l'outil pendant que vous jouez", false, () => [Point("Survolez un objet : son prix s'affiche. Ouvrez un onglet du coffre : il est compté en silence.", Texte), Point(Calculs.Present ? "Ctrl+C sur une pièce : gains et pertes face à la vôtre." + (Calculs.Compte ? " Et son prix de vente, si elle est rare." : "") : "Ctrl+C sur une monnaie, un Omen, une rune ou une gemme : son prix.", Texte),

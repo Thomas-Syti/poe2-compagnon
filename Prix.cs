@@ -29,7 +29,7 @@ public sealed class Prix(Func<Reglages> reglages, Func<bool> jeuOuvert, Action<s
             catch (Exception e)
             {
                 Journal.Noter("prix : " + e.Message);
-                etat(Livre is null ? "poe.ninja ne répond pas, nouvel essai dans 1 minute." : "Prix non mis à jour, les anciens restent affichés.");
+                etat(Livre is null ? "Pas de prix : poe.ninja ne répond pas, ou pas d'internet. Nouvel essai chaque minute, tout le reste marche." : "Prix non mis à jour, les anciens restent affichés.");
                 pause = TimeSpan.FromMinutes(1);
             }
             try { await Task.Delay(pause, fin.Token); } catch (OperationCanceledException) { return; }

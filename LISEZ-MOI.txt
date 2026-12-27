@@ -63,7 +63,7 @@ Chaque affichage peut avoir sa propre touche. Elles ne marchent que devant le je
 
 CE QU'IL LIT
 L'image du jeu, l'objet que vous copiez avec Ctrl+C dans le jeu, et le journal du jeu (logs\Client.txt),
-où seules les lignes de changement de zone et de mort comptent, jamais les messages.
+où seules les lignes de changement de zone, de niveau et de mort comptent, jamais les messages.
 Il demande les prix à poe.ninja, et le code d'un build au site du lien que vous collez. Il ne clique pas, n'appuie sur aucune touche, ne lit pas la mémoire du jeu
 et n'envoie rien à personne. Vos réglages restent dans son dossier.
 

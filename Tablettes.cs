@@ -57,7 +57,7 @@ public sealed partial class Tablettes(Calculs calculs)
             {
                 for (int depart = 0; depart < 50;)
                 {
-                    var r = await calculs.AppelerAsync("trade_search", new() { ["slot"] = "Belt", ["raw"] = true, ["pages"] = 5, ["limit"] = 25, ["offset"] = depart, ["query"] = Requete(type, voulues, auMoins, q.Maxi, q.Mini, q.Valeur) }, 240);
+                    var r = await calculs.SiteAsync(new() { ["slot"] = "Belt", ["raw"] = true, ["pages"] = 5, ["limit"] = 25, ["offset"] = depart, ["query"] = Requete(type, voulues, auMoins, q.Maxi, q.Mini, q.Valeur) }, etat, Arret);
                     ligue = r["league"]?.GetValue<string>() ?? ligue;
                     Lien ??= Site.Adresse(r["link"]);
                     var l = r["listings"]?.AsArray() ?? [];
@@ -67,7 +67,7 @@ public sealed partial class Tablettes(Calculs calculs)
                 }
             }
             // Pause demandée par le site, ou recherche refusée : on fait avec ce qui est déjà lu.
-            catch (ErreurCalcul e) when (annonces.Count > 0 || n < questions.Length - 1 && !e.Message.Contains("wait") && !e.Message.Contains("connecté")) { Journal.Noter($"tablettes, {type} : {e.Message}"); if (e.Message.Contains("wait")) break; }
+            catch (ErreurCalcul e) when (annonces.Count > 0 || n < questions.Length - 1 && !e.Message.Contains("pause") && !e.Message.Contains("connecté")) { Journal.Noter($"tablettes, {type} : {e.Message}"); if (e.Message.Contains("pause")) break; }
         }
         Vues = annonces.Count;
         return Classer(type, voulues, auMoins, budget, annonces.Values, ligue);

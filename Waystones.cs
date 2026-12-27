@@ -16,6 +16,7 @@ public sealed partial class Waystones(Calculs calculs)
     };
 
     public int Vues { get; private set; }
+    public CancellationToken Arret { get; set; }
     public string? Lien { get; private set; }
 
     public async Task<OffreWaystone[]> ChercherAsync(int tier, IReadOnlyDictionary<string, int> minis, int retours, string[] sauf, double budget, Action<string> etat)
@@ -30,7 +31,7 @@ public sealed partial class Waystones(Calculs calculs)
         foreach (var vise in hauts.Count > 0 ? new[] { minis, hauts } : [minis])
             for (int depart = 0; depart < 50;)
             {
-                var r = await calculs.AppelerAsync("trade_search", new() { ["slot"] = "Belt", ["raw"] = true, ["pages"] = 5, ["limit"] = 25, ["offset"] = depart, ["query"] = Requete(tier, vise, retours, sauf, budget) }, 240);
+                var r = await calculs.SiteAsync(new() { ["slot"] = "Belt", ["raw"] = true, ["pages"] = 5, ["limit"] = 25, ["offset"] = depart, ["query"] = Requete(tier, vise, retours, sauf, budget) }, etat, Arret);
                 ligue = r["league"]?.GetValue<string>() ?? ligue;
                 Lien ??= Site.Adresse(r["link"]);
                 var l = r["listings"]?.AsArray() ?? [];

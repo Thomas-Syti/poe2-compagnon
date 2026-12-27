@@ -193,7 +193,7 @@ public static partial class WaystoneTooltip
 
     // "Waystone (Tier 15)", in the German client "Wegstein (Level 15)" — with Alt held the game
     // writes the English name there too.
-    [GeneratedRegex(@"(?:WAYSTONE\W*T?IER|WEGSTEIN\W*L?EVEL)\s*(\d{1,2})", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?:WAYSTONE[^A-Z0-9]{0,5}T?IER|WEGSTEIN[^A-Z0-9]{0,5}L?EVEL)\s*(\d{1,2})", RegexOptions.IgnoreCase)]
     private static partial Regex Title();
 
     // "PREFIX"/"SUFFIX" ("PRÄFIX") at the start of a line with Alt held, when the OCR joins the
