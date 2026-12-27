@@ -66,6 +66,6 @@ public static class Personnages
         : [.. Directory.EnumerateFiles(Historique(fichier), "*.xml").Select(f => new Version(f, DateTime.TryParseExact(Path.GetFileName(f)[..Math.Min(15, Path.GetFileName(f).Length)], "yyyyMMdd-HHmmss", null, System.Globalization.DateTimeStyles.None, out var d) ? d : File.GetLastWriteTime(f))).OrderByDescending(v => v.Quand).ThenByDescending(v => v.Fichier)];
 
     // Remet un texte à la place du personnage ; null : il n'existait pas avant.
-    public static void Remettre(string fichier, string? texte) { if (texte is null) File.Delete(Chemin(fichier)); else File.WriteAllText(Chemin(fichier), texte); }
+    public static void Remettre(string fichier, string? texte) { if (texte is not null) { Directory.CreateDirectory(Dossier); File.WriteAllText(Chemin(fichier), texte); } else if (File.Exists(Chemin(fichier))) File.Delete(Chemin(fichier)); }
     public static string? Texte(string fichier) => File.Exists(Chemin(fichier)) ? File.ReadAllText(Chemin(fichier)) : null;
 }

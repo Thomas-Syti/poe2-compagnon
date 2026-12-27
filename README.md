@@ -10,13 +10,15 @@
 
 Vous préférez ne rien installer ? Prenez **PoE2-Compagnon.zip**, faites « Extraire tout », puis lancez **PoE2 Compagnon.exe**.
 
+**Mettre à jour :** fermez le jeu et lancez le nouveau setup par-dessus. Vos réglages et votre personnage sont gardés.
+
 Sans compte et sans mot de passe. Windows prévient que le programme n'est pas signé : le code est ici, vous pouvez le lire ou le construire vous-même.
 
 ## Survolez, vous savez ce que ça vaut
 
 ![Le prix d'un Omen et d'un unique au survol](docs/survol.png)
 
-Uniques, monnaies, Omens, runes, tablettes : le prix du jour, et s'il monte ou s'il chute.
+Uniques, monnaies, Omens, runes, tablettes, Lineage Supports : le prix du jour, et s'il monte ou s'il chute.
 
 ## Votre Atlas, point par point
 
@@ -48,22 +50,32 @@ Importez votre personnage, faites votre recherche comme d'habitude, puis **Ctrl+
 
 L'outil essaie chaque ligne possible sur votre personnage et coche ce qui rapporte le plus. Tout se corrige : minimum, maximum, lignes voulues ou refusées, tous les filtres utiles du marché. Puis le site officiel s'ouvre avec la recherche déjà remplie. C'est toujours vous qui achetez.
 
+![Les lignes de tablettes conseillées, marquées d'une étoile](docs/tablettes.png)
+
+Pour les tablettes, les lignes conseillées ont une étoile et sont déjà cochées. Vos choix et vos budgets sont gardés pour chaque type.
+
 ## Allumez ou éteignez tout d'une touche
 
-![La page Raccourcis](docs/raccourcis.png)
+![La page Affichages](docs/affichages.png)
 
-Une touche au choix par affichage, une autre pour tout masquer d'un coup, et un petit menu posé sur le jeu.
+Quatre profils en un clic : Conseillé, Discret, Combat, Complet. Puis un interrupteur et une touche au choix par affichage, une autre touche pour tout masquer d'un coup, et un petit menu posé sur le jeu.
+
+## Un prix en deux secondes
+
+![La recherche rapide](docs/rapide.png)
+
+**Ctrl+K** dans l'outil, **Ctrl+Alt+K** depuis le jeu : tapez quelques lettres, le prix s'affiche. Suivez un objet, et l'outil vous prévient si son prix bouge de 20 %.
 
 ## Importez votre personnage et suivez un build
 
 ![Un personnage importé](docs/personnage.png)
 
-Sans compte ni mot de passe : collez le code de votre personnage (poe.ninja, Path of Building, pobb.in...). Vous voyez vos chiffres, et Ctrl+C sur un objet dit ce que vous gagnez ou perdez. Ajoutez un fichier **.build** de Maxroll ou de Mobalytics : la page Arbre donne les points à prendre, dans l'ordre.
+Sans compte ni mot de passe : collez le code de votre personnage (poe.ninja, Path of Building, pobb.in...). Vous voyez vos chiffres, et Ctrl+C sur un objet dit ce que vous gagnez ou perdez. Il est gardé sur votre PC avec ses versions d'avant, et rouvert tout seul. Ajoutez un fichier **.build** de Maxroll ou de Mobalytics : la page Arbre donne les points à prendre, dans l'ordre.
 
 ## Et aussi
 
 - **Coffre et inventaire :** la valeur totale de l'onglet ouvert.
-- **Waystones :** les lignes dangereuses, surtout pour un personnage de mêlée.
+- **Waystones :** les lignes dangereuses. Avec votre personnage importé, celles qui visent votre point faible passent en rouge.
 - **Sessions :** vos maps, leur durée, vos morts.
 - **Filtre :** un filtre d'objets aux prix du jour, à partir de votre filtre NeverSink.
 - **Bourse :** tous les prix, et leur variation sur 7 jours.

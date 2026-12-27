@@ -202,6 +202,11 @@ and pictures from the game files, currency from the trade site's list. The
 names and pictures are material of Grinding Gear Games and are **not** covered by the MIT
 licence of this program; 1323 entries and 1186 pictures, 40 MB, as of 2026-12-12.
 
+PoE2 Compagnon 1.4 adds 15 Lineage Support gems to the catalogue (names and pictures from the
+item lists of poe.ninja, whose pictures come from the game's image service) and one title frame
+(`data/ui/tooltip-header-gem-lineage-left.png`, cut from a screenshot of the game). They are
+material of Grinding Gear Games too, on the same terms as the rest.
+
 ## gazevans-pixel/poe2pricer-ge (fork of this program)
 
 Source: https://github.com/gazevans-pixel/poe2pricer-ge, commits of 2026-10-31 (MIT, the same

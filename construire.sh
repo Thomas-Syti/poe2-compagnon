@@ -11,10 +11,11 @@ cp LISEZ-MOI.txt "$F/LISEZ-MOI.txt"; cp LICENCE-poe2pricer.txt THIRD_PARTY_NOTIC
 python - "$F" "$2" <<'PY'
 import sys, os, zipfile
 source, sortie = sys.argv[1:]
-interdits = {"Settings.xml", "reglages.json", "fortune.json", "journal.txt", "atlas-pris.json", "butins.json", "bilan-jour.json", "progression.json", "en-cours", "Avec le jeu.lnk"}
+interdits = {"Settings.xml", "reglages.json", "fortune.json", "journal.txt", "atlas-pris.json", "butins.json", "bilan-jour.json", "progression.json", "personnages.json", "moteur.log", "en-cours", "Avec le jeu.lnk"}
 if os.path.exists(sortie): os.remove(sortie)
 with zipfile.ZipFile(sortie, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
-    for r, _, fichiers in os.walk(source):
+    for r, dossiers, fichiers in os.walk(source):
+        if {"personnages", "Builds", "prix", "icones"} & set(dossiers): raise SystemExit("données d'un joueur dans la version : " + r)
         for f in fichiers:
             c = os.path.join(r, f)
             if f in interdits: raise SystemExit("donnée personnelle dans la version : " + c)

@@ -1,7 +1,7 @@
 ﻿; Installateur de PoE2 Compagnon. Se construit avec Inno Setup 6 :
 ;   ISCC /DSource="<dossier du programme>" /DSortie="<dossier>" setup\compagnon.iss
 #ifndef Version
-  #define Version "1.3"
+  #define Version "1.4"
 #endif
 #define Nom "PoE2 Compagnon"
 
@@ -77,7 +77,7 @@ begin
   { « Démarrer avec Windows », seulement si l'entrée vise bien cette installation. }
   if RegQueryStringValue(HKCU, Demarrage, '{#Nom}', Ligne) and (Pos(Lowercase(ExpandConstant('{app}\')), Lowercase(Ligne)) > 0) then
     RegDeleteValue(HKCU, Demarrage, '{#Nom}');
-  if DirExists(ExpandConstant('{app}')) and (SuppressibleMsgBox('Effacer aussi vos réglages et votre historique (coffre, points d''Atlas, builds importés) ?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES) then
+  if DirExists(ExpandConstant('{app}')) and (SuppressibleMsgBox('Effacer aussi vos réglages et votre historique (coffre, points d''Atlas, personnages et builds importés) ?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES) then
   begin
     DeleteFile(ExpandConstant('{app}\reglages.json'));
     DeleteFile(ExpandConstant('{app}\atlas-pris.json'));
@@ -85,6 +85,8 @@ begin
     DeleteFile(ExpandConstant('{app}\butins.json'));
     DeleteFile(ExpandConstant('{app}\bilan-jour.json'));
     DeleteFile(ExpandConstant('{app}\progression.json'));
+    DeleteFile(ExpandConstant('{app}\personnages.json'));
+    DelTree(ExpandConstant('{app}\personnages'), True, True, True);
     DelTree(ExpandConstant('{app}\moteur\Builds'), True, True, True);
     RemoveDir(ExpandConstant('{app}\moteur'));
     RemoveDir(ExpandConstant('{app}'));

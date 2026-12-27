@@ -11,7 +11,8 @@ Windows affichera sûrement « Windows a protégé votre ordinateur », car le p
 continuez (Informations complémentaires, Exécuter quand même) que si vous l'avez reçu directement de la
 personne qui vous en a parlé.
 Dans le jeu : langue anglaise, affichage « Windowed Fullscreen ».
-Mettre à jour : fermez le jeu, puis lancez le nouveau setup par-dessus. Vos réglages sont gardés.
+Mettre à jour : fermez le jeu, puis lancez le nouveau setup par-dessus. Vos réglages et votre personnage sont
+gardés.
 
 L'OUVRIR AVEC LE JEU (facultatif)
 Page Réglages, « Copier la ligne pour Steam ». Dans Steam : clic droit sur Path of Exile 2, Propriétés,
@@ -20,17 +21,19 @@ de déplacer le dossier, sinon le jeu ne démarrera plus depuis Steam.
 Sans Steam : lancez simplement le Compagnon avant le jeu.
 
 CE QU'IL FAIT
-- Survol d'un unique, d'une monnaie, d'un Omen ou d'une tablette : son prix.
+- Survol d'un unique, d'une monnaie, d'un Omen, d'une tablette ou d'une gemme Lineage : son prix.
 - Rituel : prix et avis sur chaque objet. « ? » : non reconnu. « ! » ou « 4,8 div ? » : survolez-le.
 - Atlas : les prochains points à prendre, dans l'ordre. Défilez chaque arbre une fois au début.
 - Coffre et inventaire : le total, sous la fenêtre. Un bouton montre ou cache les prix sur les objets.
-- Waystones : les lignes dangereuses, surtout pour un personnage de mêlée.
+- Waystones : les lignes dangereuses, surtout pour un personnage de mêlée. Avec votre personnage importé,
+  celles qui visent votre point faible passent en rouge.
 - Recherche : le texte à coller dans le coffre du jeu (Ctrl+F) pour éclairer les bonnes waystones ou
   tablettes, par exemple 40 % de Monster Effectiveness ou plus, sans les lignes dangereuses.
 - Marché du jeu : Ctrl+Alt+C compare chaque annonce affichée avec ce que vous portez.
 - Achats : si vous avez importé votre personnage, l'outil calcule ce qu'il vous faut sur chaque pièce.
   Vous corrigez si vous voulez, et le site officiel s'ouvre avec la recherche déjà remplie. Tablettes et
-  waystones aussi, sans personnage. C'est toujours vous qui achetez.
+  waystones aussi, sans personnage. Les lignes de tablettes marquées d'une étoile sont les conseillées : elles
+  sont déjà cochées, et vos choix et vos budgets sont gardés. C'est toujours vous qui achetez.
 - Sessions : vos maps, leur durée, vos morts.
 - Filtre : un filtre d'objets à partir de votre filtre NeverSink, avec les prix du jour.
 Le petit bouton à côté de chaque affichage l'allume ou l'éteint.
@@ -53,7 +56,7 @@ Pour suivre un guide, ajoutez son fichier .build :
 - Mobalytics : en bas du guide, « Build Planner Export ».
 La page Arbre donne alors les points à prendre, dans l'ordre.
 
-VOS TOUCHES (page Raccourcis, tout se change)
+VOS TOUCHES (page Affichages, tout se change)
 - Ctrl+Alt+H : tout masquer, puis tout réafficher.
 - Ctrl+Alt+M : le menu posé sur le jeu, un interrupteur par affichage.
 - Ctrl+Alt+C : dans le marché du jeu, gains et pertes de chaque annonce affichée, face à vos pièces.
